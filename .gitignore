@@ -1,0 +1,41 @@
+# Build output (Stack, cabal-install)
+.stack-work/
+dist/
+dist-newstyle/
+cabal.project.local*
+.ghc.environment.*
+*.o
+*.hi
+*.dyn_o
+*.dyn_hi
+*.prof
+*.hp
+*.eventlog
+
+# Generated from package.yaml by hpack
+inven.cabal
+
+# Inventory data (never commit real items or photos)
+inven.db
+inven.db-*
+*.db-journal
+inventory.yml
+inventory.yml.imported
+photos/
+backup*.yml
+# Data exports used while developing the overview library
+facets/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Deployment secrets
+secrets/
+.env

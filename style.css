@@ -1,0 +1,721 @@
+:root {
+  /* Corner radii: one for surfaces (cards, panels, forms), one for the
+     controls on them (buttons, inputs, chips). */
+  --radius: 12px;
+  --radius-control: 8px;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 0;
+  background-color: #f5f5f5;
+}
+
+h1 {
+  text-align: center;
+  padding: 20px;
+}
+
+.grid-container {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 0 0 2rem;
+}
+
+/* Below 900px plus gutters, keep the toolbar, overview and cards 16px off the edges */
+@media (max-width: 932px) {
+  .grid-container {
+    padding: 0 16px 2rem;
+  }
+}
+
+/* Icons (Material Symbols, see vendor/icons); they take the text colour */
+.icon {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  fill: currentColor;
+  vertical-align: middle;
+}
+
+/* Item cards: every card has the same structure and proportions */
+.grid-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background-color: #fff;
+  border-radius: var(--radius);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  transition: box-shadow 0.2s, transform 0.2s;
+}
+
+.grid-item:hover {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+  transform: translateY(-2px);
+}
+
+/* The card that was just edited, when returning to the list */
+.grid-item.just-edited {
+  box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.6), 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+/* Square photo area (like most photos); other photos fill it, cropped */
+.card-media {
+  position: relative;
+  display: block;
+  margin: 8px 8px 0;
+  border-radius: var(--radius-control);
+  aspect-ratio: 1;
+  background: #f3f4f6;
+  color: #b4b9c0;
+  overflow: hidden;
+}
+
+.card-media:hover .card-media-placeholder {
+  color: #007BFF;
+}
+
+.card-media-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.5rem;
+  transition: color 0.15s;
+}
+
+.item-image {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-media:focus-visible {
+  outline: 3px solid rgba(0, 123, 255, 0.4);
+  outline-offset: -3px;
+}
+
+.card-body {
+  flex: 1;
+  padding: 0.75rem 0.9rem 0.25rem;
+  min-width: 0;
+}
+
+/* At most two lines; always as high as two lines */
+.item-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  height: 2.6em;
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #222;
+  overflow-wrap: anywhere;
+}
+
+/* Category, location and container side by side on one line; long ones are
+   shortened (the full text is in the tooltip) */
+.card-meta {
+  display: flex;
+  gap: 0.75rem;
+  min-height: 1.3em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  color: #555;
+}
+
+.card-meta-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.card-meta-entry .icon {
+  color: #8a9099;
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.card-meta-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.4rem 0.5rem 0.5rem 0.9rem;
+}
+
+.card-quantity {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #374151;
+  background: #f3f4f6;
+  border-radius: var(--radius-control);
+}
+
+/* Edit and delete stay on the right, with or without a quantity */
+.card-actions .edit-btn {
+  margin-left: auto;
+}
+
+/* Square buttons that only show an icon */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  font-size: 1rem;
+  color: #6b7280;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.icon-btn:hover {
+  color: #007BFF;
+  background: #eef4ff;
+  box-shadow: none;
+}
+
+.icon-btn:active {
+  background: #dde9ff;
+}
+
+.icon-btn.delete-btn:hover {
+  color: #c62828;
+  background: #fdecec;
+}
+
+.icon-btn:focus-visible {
+  outline: 3px solid rgba(0, 123, 255, 0.4);
+  outline-offset: 1px;
+}
+
+button {
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  color: #fff;
+  background-color: #007BFF;
+  border: none;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color 0.3s ease-in-out, box-shadow 0.3s ease-in-out;
+}
+
+button:hover {
+  background-color: #0056b3;
+  box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2);
+}
+
+button:active {
+  background-color: #004494;
+}
+
+.edit-form {
+  max-width: 600px;
+  margin: 2rem auto;
+  padding: 2rem;
+  background: #f9f9f9;
+  border-radius: var(--radius);
+  box-shadow: 0px 4px 12px rgba(0,0,0,0.1);
+  display: grid;
+  gap: 1.25rem;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.form-group label {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  color: #333;
+}
+
+.text-input {
+  flex: 1;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  border: 1px solid #ccc;
+  border-radius: var(--radius-control);
+  outline: none;
+  box-shadow: inset 0px 2px 4px rgba(0, 0, 0, 0.1);
+  transition: border-color 0.3s ease-in-out;
+}
+
+.form-photo {
+  max-width: 200px;
+  max-height: 200px;
+  object-fit: contain;
+  border-radius: var(--radius-control);
+  margin-bottom: 0.5rem;
+}
+
+.checkbox-label {
+  font-weight: normal;
+  margin-bottom: 0.5rem;
+}
+
+.header-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  color: #fff;
+  background-color: #007BFF;
+  border: none;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color 0.3s ease-in-out, box-shadow 0.3s ease-in-out;
+  text-decoration: none; /* remove underline */
+}
+
+.back-btn:hover {
+  background-color: #0056b3;
+  box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2);
+}
+
+.back-btn:active {
+  background-color: #004494;
+}
+
+.page-title {
+  font-size: 1.75rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.form-container {
+  max-width: 600px;
+  margin: 2rem auto;
+  background: #fff;
+  padding: 2rem;
+  border-radius: var(--radius);
+  box-shadow: 0px 4px 10px rgba(0, 0, 0, 0.1);
+}
+
+/* Number of shown items and "Clear filters", in the toolbar */
+.filter-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.85rem;
+  color: #666;
+}
+
+.link-btn {
+  padding: 0;
+  font-size: 0.85rem;
+  color: #0056b3;
+  background: none;
+  text-decoration: underline;
+}
+
+.link-btn:hover {
+  background: none;
+  box-shadow: none;
+  color: #003d80;
+}
+
+/* Photo crop editor on the add/edit form */
+.form-group.highlight {
+  outline: 2px solid #007BFF;
+  outline-offset: 6px;
+  border-radius: var(--radius-control);
+}
+
+.photo-editor {
+  margin-top: 0.75rem;
+}
+
+.photo-editor-canvas {
+  height: min(60vh, 420px);
+  background: #222;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+/* Cropper.js needs the image to be block-level and bounded. */
+.photo-editor-image {
+  display: block;
+  max-width: 100%;
+}
+
+.photo-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 0.75rem;
+}
+
+.button-group {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.9rem;
+  color: #333;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.tool-btn:hover {
+  background: #eef4ff;
+}
+
+.tool-btn.active {
+  color: #fff;
+  background: #007BFF;
+  border-color: #007BFF;
+}
+
+.photo-editor-hint,
+.photo-editor-message {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  color: #666;
+}
+
+.photo-editor-message {
+  color: #b00020;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+
+/* ------------------------------------------------------------------------
+   Page header, search, and sort (overview page)
+   ------------------------------------------------------------------------ */
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 1.5rem 16px 1rem;
+  box-sizing: border-box;
+}
+
+.page-heading {
+  margin: 0;
+  padding: 0;
+  font-size: 1.75rem;
+  text-align: left;
+}
+
+.primary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.6rem 1.1rem 0.6rem 0.85rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #fff;
+  background-color: #007BFF;
+  border-radius: var(--radius-control);
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 123, 255, 0.3);
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+.primary-btn:hover {
+  background-color: #0056b3;
+  box-shadow: 0 4px 10px rgba(0, 86, 179, 0.35);
+}
+
+.primary-btn:focus-visible {
+  outline: 3px solid rgba(0, 123, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.toolbar {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 900px;
+  margin: 0 auto 1rem;
+  padding: 0.75rem;
+  background: #fff;
+  border-radius: var(--radius);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.08);
+  box-sizing: border-box;
+}
+
+/* Overview (parallel-plots.js), collapsed by default */
+.overview-panel {
+  max-width: 900px;
+  margin: 0 auto 1rem;
+  background: #fff;
+  border-radius: var(--radius);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.08);
+  box-sizing: border-box;
+}
+
+.overview-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radius);
+}
+
+.overview-summary::-webkit-details-marker {
+  display: none;
+}
+
+.overview-summary-chevron {
+  align-self: center;
+  display: inline-flex;
+  color: #6b7280;
+  transition: transform 0.15s;
+}
+
+.overview-panel[open] > .overview-summary .overview-summary-chevron {
+  transform: rotate(90deg);
+}
+
+.overview-summary:hover {
+  background: #f7f9fc;
+}
+
+.overview-summary:focus-visible {
+  outline: 3px solid rgba(0, 123, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.overview-summary-title {
+  font-weight: 600;
+}
+
+.overview-summary-hint {
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+.overview-summary-badge {
+  padding: 0.1rem 0.55rem;
+  font-size: 0.8rem;
+  color: #fff;
+  background: #007bff;
+  border-radius: var(--radius-control);
+}
+
+.overview-summary-badge[hidden] {
+  display: none;
+}
+
+#overview {
+  padding: 0 0.75rem 0.75rem;
+}
+
+/* Search input with a magnifier icon */
+.search-field {
+  position: relative;
+}
+
+.search-field > .icon {
+  position: absolute;
+  left: 0.8rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #888;
+  pointer-events: none;
+}
+
+#search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.8rem 1rem 0.8rem 2.6rem;
+  font-size: 1rem;
+  color: #222;
+  background: #f3f4f6;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  outline: none;
+  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+
+#search:hover {
+  background: #eceef1;
+}
+
+#search:focus {
+  background: #fff;
+  border-color: #007BFF;
+  box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.15);
+}
+
+/* Sort chips: wrap on wide screens, scroll sideways on phones */
+.sort-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.sort-label {
+  flex: none;
+  padding-top: 0.45rem;
+  font-size: 0.85rem;
+  color: #666;
+}
+
+.sort-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  scrollbar-width: none;
+  padding: 2px;
+  min-width: 0;
+}
+
+.sort-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.sort-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.875rem;
+  color: #333;
+  background: #fff;
+  border: 1px solid #d5d8dc;
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.sort-chip:hover {
+  background: #f0f5ff;
+  border-color: #9cc3ff;
+  box-shadow: none;
+}
+
+.sort-chip.active {
+  color: #fff;
+  background: #007BFF;
+  border-color: #007BFF;
+}
+
+.sort-chip:focus-visible {
+  outline: 3px solid rgba(0, 123, 255, 0.4);
+  outline-offset: 1px;
+}
+
+.sort-arrow {
+  display: none;
+}
+
+.sort-chip.active:not(.descending) .sort-arrow-up,
+.sort-chip.active.descending .sort-arrow-down {
+  display: inline-flex;
+}
+
+@media (max-width: 932px) {
+  .toolbar,
+  .overview-panel {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  .page-header {
+    padding-top: 1rem;
+  }
+
+  .sort-label {
+    display: none;
+  }
+
+  .sort-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  /* Two columns of smaller cards */
+  .grid-container {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .card-body {
+    padding: 0.6rem 0.7rem 0.15rem;
+  }
+
+  .item-description {
+    font-size: 0.95rem;
+  }
+
+  /* Too narrow for one line: wrap onto at most two (fixed height) */
+  .card-meta {
+    flex-wrap: wrap;
+    gap: 0 0.6rem;
+    height: 2.6em;
+    overflow: hidden;
+  }
+
+  .card-meta-entry {
+    max-width: 100%;
+  }
+
+  .card-actions {
+    padding: 0.25rem 0.25rem 0.35rem 0.7rem;
+  }
+}

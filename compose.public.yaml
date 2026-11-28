@@ -1,0 +1,79 @@
+# inven on a server on the internet, with HTTPS from Let's Encrypt (via Caddy).
+#
+# Needs a domain name whose DNS record points at this server, and ports 80 and
+# 443 open. Then:
+#
+#   mkdir -p secrets && openssl rand -base64 24 > secrets/inven_password
+#   INVEN_DOMAIN=inventory.example.com docker compose -f compose.public.yaml up -d
+#
+# (or put INVEN_DOMAIN=inventory.example.com into a file named .env).
+services:
+  inven:
+    build: .
+    image: inven-app
+    restart: unless-stopped
+    # Not published: only Caddy can reach it, over the internal network.
+    expose:
+      - "4200"
+    networks:
+      - internal
+    environment:
+      INVEN_PASSWORD_FILE: /run/secrets/inven_password
+    secrets:
+      - inven_password
+    volumes:
+      - inven-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 200
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      - inven
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    networks:
+      - internal
+      - web
+    environment:
+      INVEN_DOMAIN: ${INVEN_DOMAIN:?Set INVEN_DOMAIN to the domain name of this server}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # certificates: keep this volume
+      - caddy-config:/config
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE # ports 80 and 443
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 200
+
+networks:
+  # No way out to the internet for inven; it doesn't need one.
+  internal:
+    internal: true
+  web:
+
+secrets:
+  inven_password:
+    file: ./secrets/inven_password
+
+volumes:
+  inven-data:
+  caddy-data:
+  caddy-config:

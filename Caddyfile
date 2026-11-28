@@ -1,0 +1,18 @@
+# HTTPS in front of inven (see compose.public.yaml). Caddy gets and renews
+# the certificate for INVEN_DOMAIN by itself and redirects HTTP to HTTPS.
+{$INVEN_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# Browsers only use HTTPS for this domain from now on.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Matches inven's own limit, so oversized uploads stop here.
+	request_body {
+		max_size 10MB
+	}
+
+	reverse_proxy inven:4200
+}

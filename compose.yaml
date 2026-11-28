@@ -1,0 +1,44 @@
+# inven for this computer: http://127.0.0.1:4200
+#
+#   mkdir -p secrets && openssl rand -base64 24 > secrets/inven_password
+#   docker compose up -d
+#
+# For a server on the internet with HTTPS, use compose.public.yaml instead.
+services:
+  inven:
+    build: .
+    image: inven-app
+    restart: unless-stopped
+    # Only reachable from this computer. To use it from other devices in your
+    # home network, put this computer's LAN address in front, e.g.
+    # "192.168.1.20:4200:4200" (Docker bypasses host firewalls such as ufw or
+    # firewalld for published ports, so don't publish on all addresses).
+    ports:
+      - "127.0.0.1:4200:4200"
+    environment:
+      INVEN_PASSWORD_FILE: /run/secrets/inven_password
+    secrets:
+      - inven_password
+    volumes:
+      # The inventory. To share it with the inven command line, use your data
+      # directory instead (it must be writable by user ID 1000):
+      #   - ~/.local/share/inven:/data:rw,Z
+      - inven-data:/data
+    # Hardening: inven only writes to /data, needs no Linux capabilities and
+    # never changes its user.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 200
+
+secrets:
+  inven_password:
+    file: ./secrets/inven_password
+
+volumes:
+  inven-data:

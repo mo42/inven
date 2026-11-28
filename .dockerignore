@@ -1,0 +1,9 @@
+.git
+.stack-work
+dist-newstyle
+example.png
+facets
+secrets
+.env
+compose*.yaml
+Caddyfile

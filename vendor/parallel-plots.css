@@ -1,0 +1,364 @@
+/* parallel-plots: parallel sets + parallel coordinates (see parallel-plots.js) */
+
+.parallel-plots {
+  --parallel-plots-text: #23262b;
+  --parallel-plots-muted: #6b7280;
+  --parallel-plots-accent: #007bff;
+  --parallel-plots-band: #e6e9ed;
+  --parallel-plots-band-stroke: #cfd4da;
+  position: relative;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--parallel-plots-text);
+}
+
+.parallel-plots-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.parallel-plots-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.parallel-plots-chip {
+  padding: 0.3rem 0.75rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--parallel-plots-text);
+  background: #fff;
+  border: 1px solid #d5d8dc;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.parallel-plots-chip:hover {
+  background: #f0f5ff;
+  border-color: #9cc3ff;
+}
+
+.parallel-plots-chip.active {
+  color: #fff;
+  background: var(--parallel-plots-accent);
+  border-color: var(--parallel-plots-accent);
+}
+
+.parallel-plots-status {
+  flex-wrap: wrap;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  font-size: 0.9rem;
+  color: var(--parallel-plots-muted);
+}
+
+.parallel-plots-link {
+  padding: 0;
+  font: inherit;
+  color: var(--parallel-plots-accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.parallel-plots-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--parallel-plots-muted);
+}
+
+.parallel-plots-legend-title {
+  font-weight: 600;
+}
+
+.parallel-plots-legend-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.parallel-plots-swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+}
+
+.parallel-plots-svg {
+  display: block;
+  overflow: visible;
+  user-select: none;
+}
+
+/* Row labels */
+.parallel-plots-label {
+  cursor: grab;
+}
+
+.parallel-plots-row.dragging .parallel-plots-label {
+  cursor: grabbing;
+}
+
+.parallel-plots-row.dragging .parallel-plots-band {
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.18));
+}
+
+.parallel-plots-label-hit {
+  fill: transparent;
+}
+
+.parallel-plots-handle {
+  font-size: 14px;
+  fill: #9aa1a9;
+}
+
+.parallel-plots-label-text {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--parallel-plots-text);
+}
+
+.parallel-plots-color-toggle,
+.parallel-plots-projection-toggle,
+.parallel-plots-clear {
+  font-size: 12px;
+  fill: var(--parallel-plots-muted);
+  cursor: pointer;
+}
+
+.parallel-plots-color-toggle.active,
+.parallel-plots-projection-toggle.active {
+  fill: var(--parallel-plots-accent);
+}
+
+.parallel-plots-color-toggle:hover,
+.parallel-plots-projection-toggle:hover,
+.parallel-plots-clear:hover {
+  fill: var(--parallel-plots-text);
+}
+
+/* Categorical segments */
+.parallel-plots-segment {
+  cursor: pointer;
+}
+
+.parallel-plots-segment-bg {
+  fill: var(--parallel-plots-band);
+}
+
+.parallel-plots-segment:hover .parallel-plots-segment-bg {
+  fill: #d8dde3;
+}
+
+.parallel-plots-segment-outline {
+  fill: none;
+  stroke: var(--parallel-plots-text);
+  stroke-width: 2;
+}
+
+.parallel-plots-segment-label {
+  font-size: 12px;
+  fill: var(--parallel-plots-text);
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: rgba(255, 255, 255, 0.75);
+  stroke-width: 3px;
+}
+
+/* Selected share of segments outside the colour dimension */
+.parallel-plots-selected-fill {
+  fill: #8b95a1;
+}
+
+/* Histograms */
+.parallel-plots-bar-bg {
+  fill: var(--parallel-plots-band);
+}
+
+.parallel-plots-baseline {
+  stroke: var(--parallel-plots-band-stroke);
+}
+
+.parallel-plots-axis text {
+  font-size: 11px;
+  fill: var(--parallel-plots-muted);
+}
+
+.parallel-plots-axis path,
+.parallel-plots-axis line {
+  stroke: var(--parallel-plots-band-stroke);
+}
+
+.parallel-plots-na-caption {
+  font-size: 10px;
+  fill: var(--parallel-plots-muted);
+  text-anchor: middle;
+}
+
+/* Maps */
+.parallel-plots-geo-sea {
+  fill: var(--parallel-plots-sea, #f3f6f9);
+}
+
+.parallel-plots-geo-land {
+  fill: var(--parallel-plots-land, #dfe3e8);
+}
+
+.parallel-plots-geo-grid {
+  fill: none;
+  stroke: var(--parallel-plots-band-stroke);
+  stroke-width: 0.5;
+  stroke-dasharray: 2 3;
+}
+
+.parallel-plots-geo-drop {
+  fill: none;
+  stroke-width: 1;
+  stroke-opacity: 0.35;
+  pointer-events: none;
+}
+
+.parallel-plots-geo-drop.selected {
+  stroke-opacity: 0.6;
+}
+
+.parallel-plots-geo-drop.hover {
+  stroke: var(--parallel-plots-text, #1f2933);
+  stroke-opacity: 0.8;
+  stroke-width: 1.2;
+}
+
+/* Points on maps: pies of the items at a place */
+.parallel-plots-geo-pie {
+  pointer-events: none;
+}
+
+.parallel-plots-geo-context {
+  fill: var(--parallel-plots-geo-rest, #b4bbc5);
+  fill-opacity: 0.45;
+  stroke: var(--parallel-plots-muted);
+  stroke-opacity: 0.3;
+  stroke-width: 0.6;
+  pointer-events: none;
+}
+
+.parallel-plots-geo-slice {
+  fill-opacity: 0.95;
+}
+
+.parallel-plots-geo-slice.context {
+  fill: var(--parallel-plots-geo-rest, #b4bbc5);
+  fill-opacity: 0.85;
+}
+
+.parallel-plots-geo-outline {
+  fill: none;
+  stroke: var(--parallel-plots-muted);
+  stroke-opacity: 0.6;
+  stroke-width: 0.6;
+}
+
+.parallel-plots-geo-lon {
+  font-size: 11px;
+  fill: var(--parallel-plots-muted);
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.parallel-plots-geo-pan {
+  fill: transparent;
+  cursor: ew-resize;
+}
+
+/* Ticks of the values on a plain number axis */
+.parallel-plots-rug {
+  fill: none;
+  stroke-width: 1;
+  stroke-opacity: 0.6;
+  pointer-events: none;
+}
+
+.parallel-plots-rug.selected {
+  stroke-opacity: 0.9;
+}
+
+.parallel-plots-brush .selection {
+  fill: var(--parallel-plots-accent);
+  fill-opacity: 0.08;
+  stroke: var(--parallel-plots-accent);
+}
+
+/* Connections */
+.parallel-plots-ribbon {
+  fill-opacity: 0.55;
+  cursor: pointer;
+}
+
+.parallel-plots-ribbon.selected {
+  fill-opacity: 0.7;
+}
+
+.parallel-plots-line {
+  stroke-width: 1.2;
+  stroke-opacity: 0.55;
+}
+
+.parallel-plots-line.selected {
+  stroke-opacity: 0.75;
+}
+
+.parallel-plots-ribbon.hover {
+  fill-opacity: 0.95;
+  stroke: var(--parallel-plots-text);
+  stroke-width: 1;
+}
+
+.parallel-plots-line.hover {
+  stroke: var(--parallel-plots-text) !important;
+  stroke-width: 2.5;
+  stroke-opacity: 1;
+}
+
+/* Tooltip (appended to <body>) */
+.parallel-plots-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 320px;
+  padding: 0.5rem 0.65rem;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #23262b;
+  background: #fff;
+  border: 1px solid #d5d8dc;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+  pointer-events: none;
+}
+
+.parallel-plots-muted {
+  color: #6b7280;
+}
+
+/* Category order selector (in the status line) */
+.parallel-plots-order {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.parallel-plots-order select {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--parallel-plots-text);
+  background: #fff;
+  border: 1px solid #d5d8dc;
+  border-radius: 6px;
+  padding: 0.1rem 0.25rem;
+}
