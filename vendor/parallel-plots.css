@@ -6,6 +6,7 @@
   --parallel-plots-accent: #007bff;
   --parallel-plots-band: #e6e9ed;
   --parallel-plots-band-stroke: #cfd4da;
+  --parallel-plots-line: #4a5462; /* selected connections to numbers, dates and maps */
   position: relative;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--parallel-plots-text);
@@ -227,7 +228,8 @@
 }
 
 .parallel-plots-geo-drop.selected {
-  stroke-opacity: 0.6;
+  stroke: var(--parallel-plots-line);
+  stroke-opacity: 0.5;
 }
 
 .parallel-plots-geo-drop.hover {
@@ -313,6 +315,30 @@
 
 .parallel-plots-line.selected {
   stroke-opacity: 0.75;
+}
+
+/* Grey connections (to numbers, dates and maps), as in parallel
+   coordinates: thin and translucent, so dense lines read as density.
+   Selected lines get their opacity from their density, between 0.12 and 0.6. */
+.parallel-plots-line.neutral {
+  stroke-width: 1;
+}
+
+.parallel-plots-line.neutral.selected {
+  stroke: var(--parallel-plots-line);
+}
+
+.parallel-plots-ribbon.neutral.selected {
+  fill: var(--parallel-plots-line);
+  fill-opacity: 0.7;
+}
+
+.parallel-plots-line.neutral.hover {
+  stroke-opacity: 1 !important;
+}
+
+.parallel-plots-ribbon.neutral.hover {
+  fill-opacity: 0.9;
 }
 
 .parallel-plots-ribbon.hover {

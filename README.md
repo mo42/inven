@@ -1,8 +1,10 @@
 # inven
 Keep track of all your stuff. Manage your physical belongings with `inven` 📦📜
 
-Example view in browser when running `inven serve`:
-![Example Inventory in Browser](example.png)
+The web app (`inven serve`) with the overview open and filtered to the
+garage: the tools and sports gear kept there, the containers they are in, and
+what they are worth.
+![inven in the browser: the overview links categories, rooms, containers and values; the items in the garage are highlighted, with their cards below](example.png)
 
 ## Installation
 

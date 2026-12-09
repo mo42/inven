@@ -256,6 +256,8 @@
     const GREY_OTHER = '#9aa1a9'
     const GREY_MISSING = '#c3c8ce'
     const CONTEXT = '#d9dde2'
+    // Colour key of grey connections: those to a number, date or map band.
+    const NEUTRAL = -2
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
     const formatNumber = d3.format(',.2~f')
     // Whole numbers below 10,000 (years, counts) are shown without
@@ -1320,23 +1322,24 @@
      * by colour. Correlated flows therefore stay together and merge into wide
      * ribbons.
      *
-     * In a number or date band, an item has one entry per value (several for
-     * sets of numbers). Entries are spread across the bar of their bin, or
-     * sit at their exact value on a plain axis.
+     * In a number, date or map band, an item has one entry per value
+     * (several for sets of numbers). Entries are spread across the bar of
+     * their bin, or sit at their exact value on a plain axis. Connections to
+     * these bands are grey (see connectionShapes), so entries are not split
+     * by colour; selected entries come first.
      *
      * Where a band borders a pair drawn as ribbons only, its edges are laid
-     * out separately: sorted by colour first, the top edge by the bands above
-     * first and the bottom edge by those below, and number axes are divided
-     * into a few coarse ranges, so that each pair of groups forms one ribbon
-     * per colour. Such an edge also splits multi-coloured entries into one
-     * part per colour, each in its colour's block.
+     * out separately: the top edge sorted by the bands above first and the
+     * bottom edge by those below (and by colour first in categorical bands),
+     * and number axes are divided into a few coarse ranges, so that each pair
+     * of groups forms one ribbon per colour (per selection, if grey).
      *
      * Categorical rows get row.place (Map "i|path|colour" -> [x0, x1] on the
      * top edge) and row.pieces[i] (the item's pieces {seg, path, key, c, iv,
      * ivBottom}, left to right on the bottom edge). Numeric rows get
      * row.entries[i] (the item's entries {j, v, group, x, slot}, where group,
-     * x and slot hold one value per edge, and slot[edge] maps each colour to
-     * its interval), and row.groupW per edge.
+     * x and slot hold one value per edge, slot[edge] being the entry's
+     * interval), and row.groupW per edge.
      */
     function placeItems (rows, colors) {
       const n = state.items.length
@@ -1480,7 +1483,7 @@
           const keysBelow = below ? below.map(o => keyIn(o, i, null, null, row)) : keys
           const vs = row.dim.valuesOf[i].length ? row.dim.valuesOf[i] : [null]
           vs.forEach((v, j) => {
-            const e = { i, j, v, ec: ecOf(i, colors.keys[i]), keys, keysBelow, group: {}, x: {}, slot: {} }
+            const e = { i, j, v, ec: ecOf(i, NEUTRAL), keys, keysBelow, group: {}, x: {}, slot: {} }
             if (row.dim.type === 'geo' && v !== null) e.y = row.latY(v[1])
             row.entries[i].push(e)
             all.push(e)
@@ -1508,31 +1511,14 @@
             const x0 = g < 0 ? row.naX0 : row.x0 + g * row.groupW[edge] + 0.5
             const width = g < 0 ? row.naX1 - row.naX0 : Math.max(1, row.groupW[edge] - 1)
             const unit = width / list.length // every entry is one membership
-            if (coarse) {
-              // One part per colour, in that colour's block.
-              const parts = list.flatMap(e => colors.shares[e.i].map(c =>
-                ({ e, i: e.i, j: e.j, c, ec: ecOf(e.i, c), keys: e.keys, keysBelow: e.keysBelow, frac: 1 / colors.shares[e.i].length })))
-              let x = x0
-              for (const e of list) e.slot[edge] = new Map()
-              parts.sort((a, b) => compare(a, b, true, keys)).forEach(q => {
-                q.e.slot[edge].set(q.c, [x, x + unit * q.frac])
-                x += unit * q.frac
-              })
-              for (const e of list) {
-                const ivs = [...e.slot[edge].values()]
-                e.x[edge] = axis && e.v !== null ? row.posOf(e.v) : (ivs[0][0] + ivs[ivs.length - 1][1]) / 2
-              }
-            } else {
-              // The entry's slot, divided between its colours in order.
-              list.sort((a, b) => compare(a, b, byColour, keys)).forEach((e, k) => {
-                const exact = axis && e.v !== null
-                const iv = exact ? [row.posOf(e.v), row.posOf(e.v)] : [x0 + k * unit, x0 + (k + 1) * unit]
-                const cs = colors.shares[e.i]
-                const w = (iv[1] - iv[0]) / cs.length
-                e.slot[edge] = new Map(cs.map((c, m) => [c, [iv[0] + m * w, iv[0] + (m + 1) * w]]))
-                e.x[edge] = (iv[0] + iv[1]) / 2
-              })
-            }
+            // Next to ribbons only, entries on a plain axis get a sliver of
+            // their range too, so that ribbons have a width.
+            list.sort((a, b) => compare(a, b, false, keys)).forEach((e, k) => {
+              const exact = axis && e.v !== null
+              const iv = exact && !coarse ? [row.posOf(e.v), row.posOf(e.v)] : [x0 + k * unit, x0 + (k + 1) * unit]
+              e.slot[edge] = iv
+              e.x[edge] = exact ? row.posOf(e.v) : (iv[0] + iv[1]) / 2
+            })
           }
         }
         row.entries.forEach(es => es.sort((a, b) => a.x.top - b.x.top))
@@ -1555,6 +1541,11 @@
      * groups (segments, or ranges of an axis), colour and selection are
      * merged into ribbons, or drawn as one line per item, pair of pieces or
      * values, and colour, optionally bundled.
+     *
+     * Only connections between two categorical bands are coloured (parallel
+     * sets). Connections to a number, date or map band are grey, as in
+     * parallel coordinates: colour would hide the patterns of the lines (and
+     * the band itself shows the colours).
      */
     function connectionShapes (upper, lower, colors, mode) {
       const yA = upper.portBottom
@@ -1565,6 +1556,7 @@
       const isCat = row => row.dim.type === 'categorical'
       const groupKey = g => (g < 0 ? PLOTS_MISSING : g)
       const asRibbons = mode === 'ribbons' || (mode !== 'lines' && isCat(upper) && isCat(lower))
+      const neutral = !isCat(upper) || !isCat(lower)
 
       // Item by item, piece by piece. `pa`/`pb` identify the piece (segment)
       // or value (its index) at each end, `ea`/`eb` the numeric entries.
@@ -1573,53 +1565,36 @@
         const w = (iv[1] - iv[0]) / m
         return [iv[0] + k * w, iv[0] + (k + 1) * w]
       }
-      // Index of piece p among the item's pieces of the same colour.
-      const rankInColour = ps => {
-        const seen = new Map()
-        return ps.map(p => {
-          const k = seen.get(p.c) || 0
-          seen.set(p.c, k + 1)
-          return k
-        })
-      }
-      const countByColour = ps => d3.rollup(ps, v => v.length, p => p.c)
       for (let i = 0; i < n; i++) {
         if (isCat(upper) && isCat(lower)) {
           for (const p of upper.pieces[i]) {
             conns.push({ i, c: p.c, ga: p.seg, gb: p.path[lower.runIndex], pa: p.seg, pb: p.path[lower.runIndex], a: p.ivBottom, b: lower.place.get(`${i}|${p.key}`) })
           }
         } else if (isCat(upper)) {
+          // Grey: the item's pieces (one per colour and path) share its slot.
           const ps = upper.pieces[i]
-          const ranks = rankInColour(ps)
-          const counts = countByColour(ps)
           const es = lower.entries[i]
           ps.forEach((p, k) => es.forEach((e, m) => conns.push({
-            i, c: p.c, ga: p.seg, gb: groupKey(e.group.top), pa: p.seg, pb: e.j, eb: e,
+            i, c: NEUTRAL, ga: p.seg, gb: groupKey(e.group.top), pa: p.seg, pb: e.j, eb: e,
             a: split(p.ivBottom, m, es.length),
-            b: split(e.slot.top.get(p.c), ranks[k], counts.get(p.c)),
+            b: split(e.slot.top, k, ps.length),
           })))
         } else if (isCat(lower)) {
           const ps = lower.pieces[i].slice().sort((p, q) => p.iv[0] - q.iv[0])
-          const ranks = rankInColour(ps)
-          const counts = countByColour(ps)
           const es = upper.entries[i].slice().sort((a, b) => a.x.bottom - b.x.bottom)
           ps.forEach((p, k) => es.forEach((e, m) => conns.push({
-            i, c: p.c, ga: groupKey(e.group.bottom), gb: p.seg, pa: e.j, pb: p.seg, ea: e,
-            a: split(e.slot.bottom.get(p.c), ranks[k], counts.get(p.c)),
+            i, c: NEUTRAL, ga: groupKey(e.group.bottom), gb: p.seg, pa: e.j, pb: p.seg, ea: e,
+            a: split(e.slot.bottom, k, ps.length),
             b: split(p.iv, m, es.length),
           })))
         } else {
           const ea = upper.entries[i].slice().sort((a, b) => a.x.bottom - b.x.bottom)
           const eb = lower.entries[i]
-          // Lines take the item's first colour; ribbons all of them.
-          const cs = asRibbons ? colors.shares[i] : [colors.keys[i]]
-          for (const c of cs) {
-            ea.forEach((qa, ia) => eb.forEach((qb, ib) => conns.push({
-              i, c, ga: groupKey(qa.group.bottom), gb: groupKey(qb.group.top), pa: qa.j, pb: qb.j, ea: qa, eb: qb,
-              a: split(qa.slot.bottom.get(c), ib, eb.length),
-              b: split(qb.slot.top.get(c), ia, ea.length),
-            })))
-          }
+          ea.forEach((qa, ia) => eb.forEach((qb, ib) => conns.push({
+            i, c: NEUTRAL, ga: groupKey(qa.group.bottom), gb: groupKey(qb.group.top), pa: qa.j, pb: qb.j, ea: qa, eb: qb,
+            a: split(qa.slot.bottom, ib, eb.length),
+            b: split(qb.slot.top, ia, ea.length),
+          })))
         }
       }
 
@@ -1729,6 +1704,7 @@
             kind: 'ribbon',
             selected: r.selected,
             color: r.color,
+            neutral,
             d,
             ends: [(r.a0 + r.a1) / 2, (r.b0 + r.b1) / 2],
             width: Math.max(r.a1 - r.a0, r.b1 - r.b0),
@@ -1760,6 +1736,7 @@
           kind: 'line',
           selected: state.selected[p.i],
           color: p.c,
+          neutral,
           d: linePath(xa, xb, startY(p.ga, xa), xc ?? (xa + xb) / 2, beta),
           ends: [xa, xb],
           info: { upper, lower, item: p.i },
@@ -2346,10 +2323,9 @@
             .append('rect').attr('x', row.x0).attr('y', top).attr('width', width).attr('height', h).attr('fill', `url(#${maskId}-fade)`)
           layer = map.append('g').attr('class', 'parallel-plots-geo-stubs').attr('mask', `url(#${maskId})`)
         }
-        for (const [k, pts] of d3.group(chosen, p => p.k)) {
-          layer.append('path').attr('class', 'parallel-plots-geo-drop selected').attr('stroke', colors.palette[k])
-            .attr('d', pts.map(p => drop(p.l)).join(''))
-        }
+        // Grey, as the connections they continue (the pies show colours).
+        layer.append('path').attr('class', 'parallel-plots-geo-drop selected')
+          .attr('d', chosen.map(p => drop(p.l)).join(''))
       }
       // Points close together (in one cell of GEO_CELL px) merge at their
       // mean position into a pie whose area counts all of them: a slice per
@@ -2598,6 +2574,14 @@
         const { mode, density } = state.pairModes[k - 1]
         const before = state.bundleCount
         const pair = connectionShapes(rows[k - 1], rows[k], colors, mode)
+        // Grey lines get lighter as they get denser, so that overlaps show
+        // where most lines run (as in parallel coordinates).
+        const greyLines = pair.filter(s => s.kind === 'line' && s.neutral && s.selected)
+        if (greyLines.length) {
+          const perPx = greyLines.length / Math.max(1, rows[k].x1 - rows[k].x0)
+          const opacity = Math.max(0.12, Math.min(0.6, 0.2 / Math.sqrt(perPx)))
+          for (const s of greyLines) s.opacity = opacity
+        }
         pairs.push({
           upper: rows[k - 1].key,
           lower: rows[k].key,
@@ -2634,12 +2618,13 @@
           update => update.call(p => p.transition(t).attr('d', s => s.d).style('opacity', 1)),
           exit => exit.transition(t).style('opacity', 0).remove()
         )
-        .attr('class', s => `parallel-plots-${s.kind}${s.selected ? ' selected' : ''}`)
+        .attr('class', s => `parallel-plots-${s.kind}${s.selected ? ' selected' : ''}${s.neutral ? ' neutral' : ''}`)
         .each(function (s) {
           const p = d3.select(this)
-          const color = s.selected ? colors.palette[s.color] : CONTEXT
+          // Selected grey connections take their colour from the stylesheet.
+          const color = !s.selected ? CONTEXT : s.neutral ? null : colors.palette[s.color]
           if (s.kind === 'ribbon') p.attr('fill', color).attr('stroke', null)
-          else p.attr('stroke', color).attr('fill', 'none')
+          else p.attr('stroke', color).attr('fill', 'none').style('stroke-opacity', s.opacity ?? null)
         })
         .on('mouseenter', (event, s) => {
           d3.select(event.currentTarget).classed('hover', true).raise()
@@ -2664,7 +2649,9 @@
       if (s.kind === 'ribbon') {
         return `<strong>${escapeHtml(groupName(upper, s.info.segA, 'bottom'))} → ${escapeHtml(groupName(lower, s.info.segB, 'top'))}</strong><br>` +
           `${escapeHtml(upper.dim.label)} → ${escapeHtml(lower.dim.label)}: ${countText(s.info.total)}` +
-          (s.info.count < s.info.total ? `, ${s.info.count} in this ${s.selected ? 'colour' : 'unselected part'}` : '') +
+          (s.info.count < s.info.total
+            ? `, ${s.info.count} ${s.neutral ? (s.selected ? 'selected' : 'not selected') : `in this ${s.selected ? 'colour' : 'unselected part'}`}`
+            : '') +
           '<br><span class="parallel-plots-muted">Click to filter on both</span>'
       }
       const i = s.info.item
