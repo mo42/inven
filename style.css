@@ -336,6 +336,68 @@ button:active {
   box-shadow: none;
 }
 
+/* The text of a chip is a button that renames the value */
+button.chip-text {
+  padding: 0.35rem 0.25rem 0.35rem 0.6rem;
+  font: inherit;
+  text-align: left;
+}
+
+button.chip-text:hover,
+button.chip-text:focus-visible {
+  color: #003d80;
+  background: none;
+  text-decoration: underline;
+}
+
+.rename-panel {
+  margin-top: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border: 1px solid #007BFF;
+  border-radius: var(--radius-control);
+}
+
+.rename-panel .text-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rename-panel label {
+  display: block;
+}
+
+.rename-message,
+.rename-notice {
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.rename-message.warning {
+  color: #7c3a06;
+}
+
+.rename-notice {
+  color: #166534;
+}
+
+.rename-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.rename-apply {
+  padding: 0.6rem 1rem;
+}
+
+.rename-apply:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Not confirmed yet: dashed and amber, unlike the solid blue chosen values */
 .multi-select.has-suggestion {
   border: 1px dashed #b45309;

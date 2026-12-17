@@ -144,6 +144,10 @@ ones of similar items for the fields that are still empty, e.g. the shelf for
 a book. Suggestions are dashed and amber, and are only saved once you confirm
 them.
 
+To tidy up names, click the text of a chosen value in the add or edit form,
+e.g. the category "bike", and enter a new one: it is renamed in all items at
+once. If the new name exists already, the two are merged.
+
 Use the 📷 button on an item to add or change its photo. After picking a
 photo (or taking one with a phone's camera) you can crop and rotate it before
 saving; it is stored as a JPEG of at most 1600 pixels.

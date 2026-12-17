@@ -4,6 +4,8 @@
 //
 // Picking a value suggests the most likely ones for the fields that are still
 // empty, from similar items. A suggestion is only saved once it is confirmed.
+//
+// Clicking the text of a chip renames the value in all items of the inventory.
 
 const ITEM_FIELDS = ['category', 'container', 'location'];
 
@@ -72,7 +74,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!form) return;
   const submitBtn = form.querySelector('button[type="submit"]');
 
-  let items = []; // the other items, with lists of values per field
+  let inventory = null; // all items, with lists of values per field; null until loaded
+  let items = []; // the same without the edited item
   const fields = ITEM_FIELDS.map(name => createField(name));
 
   // Reminder next to the submit button, as the fields may be scrolled away.
@@ -115,6 +118,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const input = newElement('input', 'multi-select-input');
     const menu = newElement('ul', 'multi-select-menu');
     const hint = newElement('p', 'suggestion-hint');
+    const renamePanel = newElement('div', 'rename-panel');
+    const renameNotice = newElement('p', 'rename-notice');
 
     const field = {
       name,
@@ -148,7 +153,10 @@ document.addEventListener('DOMContentLoaded', () => {
     hint.setAttribute('role', 'status');
     hint.hidden = true;
     box.append(input, menu);
-    hidden.after(box, hint);
+    renamePanel.hidden = true;
+    renameNotice.setAttribute('role', 'status');
+    renameNotice.hidden = true;
+    hidden.after(box, renamePanel, renameNotice, hint);
 
     const has = value => field.values.some(v => v.toLowerCase() === value.toLowerCase());
 
@@ -167,7 +175,11 @@ document.addEventListener('DOMContentLoaded', () => {
           setValues(field.values.filter(v => v !== value));
           input.focus();
         });
-        chip.append(newElement('span', 'chip-text', value), remove);
+        const rename = newElement('button', 'chip-btn chip-text', value);
+        rename.title = 'Rename in all items';
+        rename.setAttribute('aria-label', `Rename ${value} in all items`);
+        rename.addEventListener('click', () => openRename(value));
+        chip.append(rename, remove);
         input.before(chip);
       });
       if (field.suggestion) {
@@ -196,7 +208,111 @@ document.addEventListener('DOMContentLoaded', () => {
       box.classList.toggle('has-suggestion', field.suggestion !== null);
     }
 
+    const itemCount = n => `${n} ${n === 1 ? 'item' : 'items'}`;
+
+    function closeRename() {
+      renamePanel.hidden = true;
+      renamePanel.replaceChildren();
+    }
+
+    // Ask for the new name of `value` and rename it in all items at once,
+    // independently of saving this form.
+    function openRename(value) {
+      closeMenu();
+      renameNotice.hidden = true;
+      const key = value.toLowerCase();
+      const known = inventory ? countValues(inventory, name) : [];
+      const count = v => (known.find(k => k.value.toLowerCase() === v.toLowerCase()) || { count: 0 }).count;
+      const used = count(value);
+
+      const title = newElement('label', '', `Rename “${value}” to`);
+      const text = newElement('input', 'text-input');
+      const names = newElement('datalist');
+      const message = newElement('p', 'rename-message');
+      const apply = newElement('button', 'rename-apply', inventory ? `Rename in ${itemCount(used)}` : 'Rename in all items');
+      const cancel = newElement('button', 'link-btn', 'Cancel');
+      const actions = newElement('div', 'rename-actions');
+      text.type = 'text';
+      text.id = `${id}-rename`;
+      text.value = value;
+      text.autocomplete = 'off';
+      title.htmlFor = text.id;
+      names.id = `${id}-rename-names`;
+      text.setAttribute('list', names.id);
+      names.append(...known.filter(k => k.value.toLowerCase() !== key).map(k => {
+        const option = newElement('option');
+        option.value = k.value;
+        return option;
+      }));
+      message.setAttribute('role', 'status');
+      actions.append(apply, cancel);
+
+      function describe() {
+        const to = text.value.trim();
+        const existing = to.toLowerCase() === key ? 0 : count(to);
+        apply.disabled = !to || to === value || to.includes(',');
+        message.textContent = to.includes(',')
+          ? 'A name cannot contain a comma.'
+          : existing
+            ? `“${to}” already exists (${itemCount(existing)}). The two will be merged, which cannot be undone.`
+            : 'Changes all items right away, not only this one.';
+        message.classList.toggle('warning', existing > 0 || to.includes(','));
+      }
+
+      async function submit() {
+        if (apply.disabled) return;
+        const to = text.value.trim();
+        apply.disabled = true;
+        try {
+          const response = await fetch('/rename', {
+            method: 'POST',
+            body: new URLSearchParams({ field: name, from: value, to }),
+          });
+          if (!response.ok) throw new Error(`the server answered ${response.status}`);
+          const { renamed } = await response.json();
+          const replace = values => splitValues(
+            values.map(v => ([key, to.toLowerCase()].includes(v.toLowerCase()) ? to : v)).join(','));
+          (inventory || []).forEach(item => {
+            if (item[name].some(v => v.toLowerCase() === key)) item[name] = replace(item[name]);
+          });
+          closeRename();
+          setValues(replace(field.values));
+          renameNotice.textContent = `Renamed “${value}” to “${to}” in ${itemCount(renamed)}.`;
+          renameNotice.hidden = false;
+          input.focus();
+          closeMenu();
+        } catch (err) {
+          message.textContent = `Renaming failed: ${err.message}`;
+          message.classList.add('warning');
+          apply.disabled = false;
+        }
+      }
+
+      text.addEventListener('input', describe);
+      text.addEventListener('keydown', e => {
+        if (e.isComposing) return;
+        if (e.key === 'Enter') {
+          e.preventDefault(); // don't save the form
+          submit();
+        } else if (e.key === 'Escape') {
+          cancel.click();
+        }
+      });
+      apply.addEventListener('click', submit);
+      cancel.addEventListener('click', () => {
+        closeRename();
+        input.focus();
+        closeMenu();
+      });
+      renamePanel.replaceChildren(title, text, names, message, actions);
+      renamePanel.hidden = false;
+      describe();
+      text.focus();
+      text.select();
+    }
+
     function setValues(values) {
+      closeRename(); // it may be about a value that is gone
       field.values = values;
       field.suggestion = null;
       sync();
@@ -289,6 +405,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Keep the focus in the input while the menu is clicked or scrolled.
     menu.addEventListener('mousedown', e => e.preventDefault());
+    // Likewise for the buttons on the chips: losing the focus would turn typed
+    // text into a chip and redraw the button being pressed.
+    box.addEventListener('mousedown', e => {
+      if (e.target !== input) e.preventDefault();
+    });
     box.addEventListener('click', e => {
       if (e.target === box) input.focus();
       if (e.target === box || e.target === input) openMenu();
@@ -338,10 +459,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // Without the list (e.g. offline), the fields still take typed values.
   const itemId = Number((new URL(form.action).pathname.match(/^\/edit\/(\d+)$/) || [])[1] ?? NaN);
   fetch('/inventory')
-    .then(response => (response.ok ? response.json() : []))
-    .then(inventory => {
-      items = inventory.filter(item => item.itemId !== itemId).map(item =>
-        Object.fromEntries(ITEM_FIELDS.map(name => [name, splitValues(item[name])])));
+    .then(response => (response.ok ? response.json() : null))
+    .then(list => {
+      if (!list) return;
+      inventory = list.map(item => ({
+        itemId: item.itemId,
+        ...Object.fromEntries(ITEM_FIELDS.map(name => [name, splitValues(item[name])])),
+      }));
+      items = inventory.filter(item => item.itemId !== itemId);
       // A field may have been used before the list arrived.
       if (document.activeElement && document.activeElement.matches('.multi-select-input')) {
         document.activeElement.dispatchEvent(new Event('input'));

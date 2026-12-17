@@ -17,6 +17,8 @@ module Store
   , getItem
   , insertItem
   , updateItem
+  , ListField (..)
+  , renameValue
   , deleteItem
   , consumeItem
   , pruneItems
@@ -31,9 +33,10 @@ import Control.Exception (throwIO)
 import Control.Monad (filterM, forM, forM_, unless, when)
 import qualified Data.ByteString as BS
 import Data.Char (isDigit, toLower)
-import Data.List ((\\))
+import Data.List (nubBy, (\\))
 import Data.Maybe (catMaybes, listToMaybe, mapMaybe)
 import Data.String (fromString)
+import qualified Data.Text as T
 import Data.Time.Clock.POSIX (getPOSIXTime)
 import Database.SQLite.Simple
 import Database.SQLite.Simple.ToField (toField)
@@ -180,6 +183,32 @@ updateItem st item = withConn st $ \conn -> do
     \ category = ?, container = ?, location = ?, expiry = ?, photo = ? WHERE id = ?"
     (itemFields item ++ [toField (itemId item)])
   (> 0) <$> changes conn
+
+-- | The fields that hold several comma-separated values.
+data ListField = CategoryField | ContainerField | LocationField
+  deriving (Show, Eq)
+
+{- | Rename a value of a field in all items, ignoring case; returns how many
+items had it. An item that has the new value already keeps it only once.
+-}
+renameValue :: Store -> ListField -> T.Text -> T.Text -> IO Int
+renameValue st listField from to = withConn st $ \conn -> withImmediateTransaction conn $ do
+  rows <- query_ conn ("SELECT id, " <> column <> " FROM items WHERE " <> column <> " IS NOT NULL")
+  let renamed = [(new, i) | (i, old) <- rows, Just new <- [rename old]]
+  executeMany conn ("UPDATE items SET " <> column <> " = ? WHERE id = ?") (renamed :: [(T.Text, ItemId)])
+  return (length renamed)
+ where
+  column = case listField of
+    CategoryField -> "category"
+    ContainerField -> "container"
+    LocationField -> "location"
+  sameAs a b = T.toLower a == T.toLower b
+  rename old
+    | any (sameAs from) vals = Just $ T.intercalate ", " $ nubBy sameAs $ map new vals
+    | otherwise = Nothing
+   where
+    vals = filter (not . T.null) $ map T.strip $ T.splitOn "," old
+    new val = if sameAs from val || sameAs to val then to else val
 
 -- | Delete an item and its photo. False if there is no such item.
 deleteItem :: Store -> ItemId -> IO Bool

@@ -191,6 +191,14 @@ main = hspec $ do
       i <- insertItem st (item 0 "a")
       updateItem st (item i "renamed") `shouldReturn` True
       fmap description <$> getItem st i `shouldReturn` Just "renamed"
+    it "renames a value in all items, ignoring case and merging duplicates" $ \st -> do
+      forM_ [Just "bike", Just "tool,Bike", Just "bike, bicycle", Just "motorbike", Nothing] $ \c ->
+        insertItem st (item 0 "x"){category = c, location = Just "bike"}
+      renameValue st CategoryField "bike" "Bicycle" `shouldReturn` 3
+      map category <$> listItems st
+        `shouldReturn` [Just "Bicycle", Just "tool, Bicycle", Just "Bicycle", Just "motorbike", Nothing]
+      map location <$> listItems st `shouldReturn` replicate 5 (Just "bike")
+      renameValue st CategoryField "car" "auto" `shouldReturn` 0
     it "replaces the whole inventory keeping IDs" $ \st -> do
       _ <- insertItem st (item 0 "old")
       replaceItems st [item 7 "x", item 3 "y"]
@@ -342,6 +350,15 @@ main = hspec $ do
       resp <- get "/inventory"
       liftIO $ forM_ ["\"category\":\"tool, toy\"", "\"container\":\"box, shelf\"", "\"location\":\"garage, attic\""] $ \field ->
         simpleBody resp `shouldSatisfy` containsText field
+    it "renames a value everywhere" $ do
+      postForm "/edit/0" [] "description=Hammer&location=garage" `shouldRespondWith` 302
+      postForm "/rename" [] "field=location&from=garage&to=shed" `shouldRespondWith` "{\"renamed\":1}"
+      resp <- get "/inventory"
+      liftIO $ simpleBody resp `shouldSatisfy` containsText "\"location\":\"shed\""
+    it "rejects invalid and cross-site renames" $ do
+      forM_ ["field=description&from=Hammer&to=Saw", "field=category&from=a&to=", "field=category&from=a&to=b%2Cc"] $ \body ->
+        postForm "/rename" [] body `shouldRespondWith` 400
+      postForm "/rename" [("Sec-Fetch-Site", "cross-site")] "field=category&from=a&to=b" `shouldRespondWith` 403
     it "rejects invalid dates" $
       postForm "/add" [] "description=Milk&expiry=tomorrow" `shouldRespondWith` 400
     it "rejects items without description" $

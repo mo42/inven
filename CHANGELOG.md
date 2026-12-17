@@ -166,3 +166,5 @@ and this project adheres to the
   and edit forms; picking a value suggests the most likely ones for the empty
   fields, to be confirmed before they are saved. The overview splits
   containers and locations at commas, as it did for categories
+- Web app: rename a category, container or location in all items by clicking
+  its text in the add and edit forms; renaming to an existing one merges them

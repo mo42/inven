@@ -533,6 +533,19 @@ routes store = do
   get "/inventory" $ do
     inventory <- liftIO $ listItems store
     json inventory
+  -- Rename a category, container or location in all items.
+  post "/rename" $ do
+    fieldName <- optParam "field"
+    from <- optParam "from"
+    to <- optParam "to"
+    let listField = fieldName >>= (`lookup` [("category", CategoryField), ("container", ContainerField), ("location", LocationField)])
+    case (,,) <$> listField <*> from <*> to of
+      Just (f, old, new) | ',' `notElem` old ++ new -> do
+        n <- liftIO $ renameValue store f (T.pack old) (T.pack new)
+        json $ object ["renamed" .= n]
+      _ -> do
+        status badRequest400
+        json $ object ["error" .= ("Needs a field, an old and a new name, without commas" :: String)]
   delete "/inventory/:id" $ do
     maybeItemId <- parseItemId
     case maybeItemId of
