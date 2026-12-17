@@ -137,6 +137,13 @@ Sort the items with the buttons below the search field, e.g. by category,
 location, purchase date, or value; click the active one again to reverse the
 order.
 
+Category, container and location take several values each: pick them from the
+values already in use or type new ones (separated by commas, so a single value
+cannot contain one). When you pick a value, inven suggests the most common
+ones of similar items for the fields that are still empty, e.g. the shelf for
+a book. Suggestions are dashed and amber, and are only saved once you confirm
+them.
+
 Use the 📷 button on an item to add or change its photo. After picking a
 photo (or taking one with a phone's camera) you can crop and rotate it before
 saving; it is stored as a JPEG of at most 1600 pixels.

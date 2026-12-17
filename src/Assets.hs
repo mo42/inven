@@ -42,6 +42,7 @@ assets =
   , ("script.js", ("text/javascript; charset=utf-8", $(embedFile "script.js")))
   , ("sort.js", ("text/javascript; charset=utf-8", $(embedFile "sort.js")))
   , ("photo-editor.js", ("text/javascript; charset=utf-8", $(embedFile "photo-editor.js")))
+  , ("item-fields.js", ("text/javascript; charset=utf-8", $(embedFile "item-fields.js")))
   , ("vendor/d3.min.js", ("text/javascript; charset=utf-8", $(embedFile "vendor/d3.min.js")))
   , ("vendor/parallel-plots.js", ("text/javascript; charset=utf-8", $(embedFile "vendor/parallel-plots.js")))
   , ("vendor/parallel-plots.css", ("text/css; charset=utf-8", $(embedFile "vendor/parallel-plots.css")))

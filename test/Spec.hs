@@ -333,6 +333,15 @@ main = hspec $ do
       resp <- get "/inventory"
       liftIO $ simpleBody resp `shouldSatisfy` containsText "\"date\":\"2024-05-01\""
       liftIO $ simpleBody resp `shouldSatisfy` containsText "\"expiry\":null"
+    it "serves the multi-select fields for the item form" $ do
+      resp <- get "/edit/0"
+      liftIO $ simpleBody resp `shouldSatisfy` containsText "src=\"/item-fields.js\""
+      get "/item-fields.js" `shouldRespondWith` 200
+    it "stores several categories, containers and locations" $ do
+      postForm "/edit/0" [] "description=Hammer&category=tool%2C+toy&container=box%2C+shelf&location=garage%2C+attic" `shouldRespondWith` 302
+      resp <- get "/inventory"
+      liftIO $ forM_ ["\"category\":\"tool, toy\"", "\"container\":\"box, shelf\"", "\"location\":\"garage, attic\""] $ \field ->
+        simpleBody resp `shouldSatisfy` containsText field
     it "rejects invalid dates" $
       postForm "/add" [] "description=Milk&expiry=tomorrow" `shouldRespondWith` 400
     it "rejects items without description" $

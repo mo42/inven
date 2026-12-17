@@ -162,3 +162,7 @@ and this project adheres to the
   library)
 - Web app: the icon sprite no longer contains the icons' license text as a
   broken icon
+- Web app: category, container and location are multi-select fields in the add
+  and edit forms; picking a value suggests the most likely ones for the empty
+  fields, to be confirmed before they are saved. The overview splits
+  containers and locations at commas, as it did for categories

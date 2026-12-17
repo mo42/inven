@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE DisambiguateRecordFields #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE LambdaCase #-}
@@ -20,6 +21,7 @@ import Assets (iconSprite, webAsset)
 import Control.Applicative ((<|>))
 import Control.Monad (forM_, void, when)
 import Control.Monad.IO.Class (liftIO)
+import Data.Bifunctor (bimap)
 import Data.Bits (xor, (.|.))
 import qualified Data.ByteString.Char8 as DBS
 import qualified Data.ByteString.Lazy as DBL
@@ -37,8 +39,8 @@ import Data.Yaml (object, (.=))
 import Item
 import Lucid
 import Lucid.Base (makeAttribute)
-import Network.HTTP.Types (badRequest400, forbidden403, hReferer, methodGet, methodHead, notFound404)
-import Network.Wai (Application, Middleware, requestHeaders, requestMethod, responseLBS)
+import Network.HTTP.Types (badRequest400, forbidden403, hReferer, methodGet, methodHead, notFound404, requestEntityTooLarge413)
+import Network.Wai (Application, Middleware, RequestBodyLength (..), requestBodyLength, requestHeaders, requestMethod, responseLBS)
 import Network.Wai.Handler.Warp (defaultSettings, runSettings, setHost, setPort)
 import Network.Wai.Middleware.AddHeaders (addHeaders)
 import Network.Wai.Middleware.HttpAuth (basicAuth)
@@ -238,6 +240,7 @@ renderItemForm maybeItem = html_ $ do
     link_ [rel_ "stylesheet", href_ "/style.css"]
     script_ [src_ "/vendor/cropper.min.js"] ("" :: T.Text)
     script_ [src_ "/photo-editor.js"] ("" :: T.Text)
+    script_ [src_ "/item-fields.js"] ("" :: T.Text)
   body_ $ do
     toHtmlRaw iconSprite
     div_ [class_ "form-container"] $ do
@@ -251,6 +254,7 @@ renderItemForm maybeItem = html_ $ do
         numberField "value" "Value" (showMaybe . value) "0.01" [placeholder_ "0.00"]
         numberField "price" "Price" (showMaybe . price) "0.01" [placeholder_ "0.00"]
         numberField "quantity" "Quantity" (T.pack . show . quantity) "1" [placeholder_ "1"]
+        -- Comma-separated values; item-fields.js makes them multi-select fields.
         textField "category" "Category" (fromMaybe "" . category) [placeholder_ "e.g. Electronics"]
         textField "container" "Container" (fromMaybe "" . container) [placeholder_ "e.g. Box A"]
         textField "location" "Location" (fromMaybe "" . location) [placeholder_ "e.g. Basement"]
@@ -303,10 +307,18 @@ data ItemForm = ItemForm
 -- | Optional form parameter; missing or blank fields become 'Nothing'.
 optParam :: T.Text -> ActionM (Maybe String)
 optParam name = do
-  rawValue <- (Just <$> param (TL.fromStrict name)) `rescue` (\_ -> return Nothing)
-  return $ case fmap (T.unpack . T.strip . T.pack) rawValue of
+  rawValue <- lookup name <$> formFields
+  return $ case fmap (T.unpack . T.strip) rawValue of
     Just "" -> Nothing
     other -> other
+
+-- | The fields of the submitted form. Scotty 0.22 has its own function for them.
+formFields :: ActionM [(T.Text, T.Text)]
+#if MIN_VERSION_scotty(0,22,0)
+formFields = formParams
+#else
+formFields = map (bimap TL.toStrict TL.toStrict) <$> params
+#endif
 
 readItemForm :: ActionM ItemForm
 readItemForm =
@@ -392,9 +404,15 @@ maxRequestBytes :: Word64
 maxRequestBytes = 10 * 1024 * 1024
 
 limitRequestSize :: Middleware
-limitRequestSize =
-  requestSizeLimitMiddleware $
-    setMaxLengthForRequest (\_ -> return (Just maxRequestBytes)) defaultRequestSizeLimitSettings
+limitRequestSize app req respond = case requestBodyLength req of
+  -- Browsers state the length, so this needs no reading at all.
+  KnownLength len
+    | len > maxRequestBytes -> respond $ responseLBS requestEntityTooLarge413 [] "Request too large"
+  _ -> limitWhileReading app req respond
+ where
+  limitWhileReading =
+    requestSizeLimitMiddleware $
+      setMaxLengthForRequest (\_ -> return (Just maxRequestBytes)) defaultRequestSizeLimitSettings
 
 {- | Require HTTP Basic authentication with the given password (any user
 name is accepted, so household members can use their own name).
@@ -488,7 +506,7 @@ applyForm form it =
 routes :: Store -> ScottyM ()
 routes store = do
   middleware $ staticPolicy (predicate isPublicFile >-> addBase (storeDir store))
-  get (regex "^/(style\\.css|script\\.js|sort\\.js|photo-editor\\.js|vendor/[a-z0-9.-]+)$") $ do
+  get (regex "^/(style\\.css|script\\.js|sort\\.js|photo-editor\\.js|item-fields\\.js|vendor/[a-z0-9.-]+)$") $ do
     path <- param "1"
     case webAsset path of
       Nothing -> next

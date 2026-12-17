@@ -24,8 +24,8 @@ function fuzzySubstringDistance(pattern, text) {
 
 const OVERVIEW_DIMENSIONS = [
   { key: 'category', label: 'Category', type: 'categorical', separator: ',' },
-  { key: 'location', label: 'Location', type: 'categorical' },
-  { key: 'container', label: 'Container', type: 'categorical' },
+  { key: 'location', label: 'Location', type: 'categorical', separator: ',' },
+  { key: 'container', label: 'Container', type: 'categorical', separator: ',' },
   { key: 'value', label: 'Value', type: 'number', scale: 'symlog' },
   { key: 'price', label: 'Price', type: 'number', scale: 'symlog' },
   { key: 'date', label: 'Purchased', type: 'date' },

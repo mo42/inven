@@ -11,6 +11,7 @@ extra-source-files:
 - style.css
 - script.js
 - photo-editor.js
+- item-fields.js
 - sort.js
 - vendor/*
 - vendor/icons/*

@@ -273,6 +273,169 @@ button:active {
   transition: border-color 0.3s ease-in-out;
 }
 
+/* Multi-select fields (item-fields.js): chips, a text input and a menu */
+.multi-select {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.9rem;
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: var(--radius-control);
+  box-shadow: inset 0px 2px 4px rgba(0, 0, 0, 0.1);
+  cursor: text;
+}
+
+.multi-select:focus-within {
+  border-color: #007BFF;
+  box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.15);
+}
+
+.multi-select-input {
+  flex: 1;
+  min-width: 6rem;
+  padding: 0.35rem;
+  font-size: 1rem;
+  background: none;
+  border: none;
+  outline: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  box-sizing: border-box;
+  color: #004494;
+  background: #e3effd;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+
+.chip-text {
+  padding: 0.35rem 0 0.35rem 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.chip-btn {
+  flex-shrink: 0;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  font-size: 0.85rem;
+  color: inherit;
+  background: none;
+}
+
+.chip-btn:hover {
+  color: #fff;
+  box-shadow: none;
+}
+
+/* Not confirmed yet: dashed and amber, unlike the solid blue chosen values */
+.multi-select.has-suggestion {
+  border: 1px dashed #b45309;
+  background: #fffbeb;
+}
+
+.chip.suggested {
+  color: #7c3a06;
+  background: none;
+  border: 1px dashed #b45309;
+}
+
+.chip.suggested .chip-text {
+  margin-right: 0.5rem;
+  font-style: italic;
+}
+
+.chip-confirm {
+  color: #fff;
+  background: #b45309;
+}
+
+.chip.suggested .chip-btn:hover {
+  background: #7c3a06;
+}
+
+.suggestion-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  color: #7c3a06;
+}
+
+.pending-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.9rem;
+  color: #7c3a06;
+  background: #fffbeb;
+  border: 1px dashed #b45309;
+  border-radius: var(--radius-control);
+}
+
+.pending-suggestions[hidden] {
+  display: none;
+}
+
+.multi-select-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 15rem;
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: var(--radius-control);
+  box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.multi-select-option {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.55rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.multi-select-option::before {
+  content: "";
+  flex-shrink: 0;
+  width: 1rem;
+  color: #007BFF;
+}
+
+.multi-select-option[aria-selected="true"]::before {
+  content: "✓";
+}
+
+.multi-select-option:hover,
+.multi-select-option.active {
+  background: #e3effd;
+}
+
+.option-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.option-count {
+  color: #666;
+  font-size: 0.85rem;
+}
+
 .form-photo {
   max-width: 200px;
   max-height: 200px;
