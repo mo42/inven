@@ -168,3 +168,6 @@ and this project adheres to the
   containers and locations at commas, as it did for categories
 - Web app: rename a category, container or location in all items by clicking
   its text in the add and edit forms; renaming to an existing one merges them
+- Released under the MIT License; the licenses of the vendored d3 and
+  Cropper.js are included in `vendor/`
+- Continuous integration on GitHub runs the build and the tests

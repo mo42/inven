@@ -204,3 +204,9 @@ ID Category                    Description  Purchased Value Price Quantity
 01 music                       Yamaha CP50 2015-10-01 450.0  none        1
 02 music    Bach The Well-Tempered Clavier 2019-04-02  none  20.0        1
 ```
+
+## License
+
+inven is released under the [MIT License](LICENSE). The browser libraries in
+`vendor/` keep their own licenses (MIT, ISC and Apache-2.0); see
+[vendor/README.md](vendor/README.md).

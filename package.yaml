@@ -4,6 +4,7 @@ github:              "mo42/inven"
 author:              "Moritz"
 maintainer:          "me@mo42.de"
 copyright:           "2023-2026 Moritz"
+license:             MIT
 
 extra-source-files:
 - README.md
