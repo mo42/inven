@@ -159,14 +159,18 @@ container, and the quantity (if more than one) and actions at the bottom.
 renderItem :: Item -> Html ()
 renderItem item =
   article_ (class_ "grid-item" : itemDataAttributes item) $ do
-    a_ [class_ "card-media", href_ photoUrl, title_ photoTitle] $
+    div_ [class_ "card-media"] $
       case photo item of
         Just name -> do
           img_ [src_ (T.pack ("/photos/" ++ name)), alt_ "", class_ "item-image", loading_ "lazy"]
           span_ [class_ "card-media-placeholder"] (icon "image")
         Nothing -> span_ [class_ "card-media-placeholder"] (icon "photo_camera")
     div_ [class_ "card-body"] $ do
-      h3_ [class_ "item-description", title_ (T.pack (description item))] $ toHtml $ description item
+      -- The link covers the whole card (see .item-link in style.css).
+      h3_ [class_ "item-description", title_ (T.pack (description item))] $
+        a_ [class_ "item-link", href_ viewUrl] $
+          toHtml $
+            description item
       ul_ [class_ "card-meta"] $ do
         metaEntry "sell" "Category" (category item)
         metaEntry "location_on" "Location" (location item)
@@ -186,13 +190,68 @@ renderItem item =
         (icon "delete")
  where
   editUrl = pack $ printf "/edit/%d" (itemId item)
-  photoUrl = editUrl <> "#photo"
-  photoTitle = if isJust (photo item) then "Change photo" else "Add photo"
+  viewUrl = pack $ printf "/item/%d" (itemId item)
   metaEntry :: T.Text -> T.Text -> Maybe String -> Html ()
   metaEntry iconName lbl val = forM_ val $ \v ->
     li_ [class_ "card-meta-entry", title_ (lbl <> ": " <> T.pack v)] $ do
       icon iconName
       span_ [class_ "card-meta-text"] (toHtml v)
+
+{- | The page of one item: its photo on top (or a link to add one) and all
+its properties below, with a button to edit it.
+-}
+renderItemView :: Item -> Html ()
+renderItemView item = html_ $ do
+  head_ $ do
+    title_ (toHtml (description item))
+    meta_ [name_ "viewport", content_ "width=device-width, initial-scale=1"]
+    link_ [rel_ "stylesheet", href_ "/style.css"]
+    script_ [src_ "/script.js"] ("" :: T.Text)
+  body_ $ do
+    toHtmlRaw iconSprite
+    div_ [class_ "form-container item-view"] $ do
+      div_ [class_ "header-bar"] $ do
+        a_ [href_ "/", class_ "back-btn"] $ do
+          icon "arrow_back"
+          "Back"
+        a_ [href_ editUrl, class_ "primary-btn view-edit-btn"] $ do
+          icon "edit"
+          "Edit"
+      h1_ [class_ "page-title view-title"] (toHtml (description item))
+      case photo item of
+        Just name ->
+          div_ [class_ "view-photo"] $ do
+            img_ [src_ (T.pack ("/photos/" ++ name)), alt_ (T.pack (description item)), class_ "item-image"]
+            span_ [class_ "card-media-placeholder"] (icon "image")
+        Nothing ->
+          a_ [class_ "view-photo view-photo-empty", href_ (editUrl <> "#photo")] $ do
+            icon "photo_camera"
+            span_ "Add photo"
+      dl_ [class_ "view-properties"] $ do
+        listEntry "sell" "Category" (category item)
+        listEntry "inventory_2" "Container" (container item)
+        listEntry "location_on" "Location" (location item)
+        entry "Quantity" (Just (show (quantity item)))
+        entry "Value" (money <$> value item)
+        entry "Price" (money <$> price item)
+        entry "Purchase date" (Just (showDay (date item)))
+        entry "Expiry date" (showDay <$> expiry item)
+        entry "ID" (Just (show (itemId item)))
+ where
+  editUrl = pack $ printf "/edit/%d" (itemId item)
+  money :: Double -> String
+  money = printf "%.2f"
+  showDay = formatTime defaultTimeLocale "%Y-%m-%d"
+  property :: T.Text -> Html () -> Html ()
+  property lbl content = div_ [class_ "view-property"] $ dt_ (toHtml lbl) >> dd_ content
+  unset = span_ [class_ "view-unset"] "–"
+  entry lbl = property lbl . maybe unset toHtml
+  -- Comma-separated values, one tag each.
+  listEntry iconName lbl val = property lbl $ case filter (not . null) (map strip (splitCommas =<< maybe [] pure val)) of
+    [] -> unset
+    vals -> forM_ vals $ \v -> span_ [class_ "view-tag"] (icon iconName >> toHtml v)
+  splitCommas = map T.unpack . T.splitOn "," . T.pack
+  strip = T.unpack . T.strip . T.pack
 
 {- | A Material Symbols icon from @vendor/icons/@ (via 'iconSprite', which
 the page has to include); it takes the text colour. Decorative: buttons
@@ -559,6 +618,9 @@ routes store = do
           else do
             status notFound404
             json $ object ["error" .= ("Item not found" :: String)]
+  get "/item/:id" $
+    withItem store $
+      html . renderText . renderItemView
   get "/edit/:id" $
     withItem store $
       html . renderText . renderItemForm . Just

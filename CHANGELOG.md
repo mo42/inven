@@ -171,3 +171,5 @@ and this project adheres to the
 - Released under the MIT License; the licenses of the vendored d3 and
   Cropper.js are included in `vendor/`
 - Continuous integration on GitHub runs the build and the tests
+- Web app: clicking an item card opens a page with the item's photo and all
+  its properties; the pencil button still opens the edit form

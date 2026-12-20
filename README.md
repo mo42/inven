@@ -133,6 +133,9 @@ or add items and when you reload the page: after saving an item you are back
 at it, with the same filters. They are kept per browser tab; a new tab starts
 with all items.
 
+Click an item to see its photo and all its properties; the pencil button on
+the item, or **Edit** on its page, opens the edit form.
+
 Sort the items with the buttons below the search field, e.g. by category,
 location, purchase date, or value; click the active one again to reverse the
 order.
@@ -148,8 +151,9 @@ To tidy up names, click the text of a chosen value in the add or edit form,
 e.g. the category "bike", and enter a new one: it is renamed in all items at
 once. If the new name exists already, the two are merged.
 
-Use the 📷 button on an item to add or change its photo. After picking a
-photo (or taking one with a phone's camera) you can crop and rotate it before
+To add a photo, open the item and click **Add photo**; to change one, use
+the photo field in the edit form. After picking a photo (or taking one with a
+phone's camera) you can crop and rotate it before
 saving; it is stored as a JPEG of at most 1600 pixels.
 
 By default the server only accepts connections from the same computer. To use

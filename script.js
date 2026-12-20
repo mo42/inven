@@ -229,7 +229,7 @@ document.addEventListener('DOMContentLoaded', () => {
   restoring = false;
   update();
 
-  // Leaving to edit an item (or its photo): remember which one.
+  // Leaving to view or edit an item: remember which one.
   let focusId = null;
   document.querySelector('.grid-container').addEventListener('click', e => {
     const deleteBtn = e.target.closest('.delete-btn');
@@ -237,14 +237,14 @@ document.addEventListener('DOMContentLoaded', () => {
       deleteItem(Number(deleteBtn.closest('.grid-item').dataset.id));
       return;
     }
-    const link = e.target.closest('.edit-btn, .card-media');
+    const link = e.target.closest('.edit-btn, .item-link');
     if (link) {
       focusId = Number(link.closest('.grid-item').dataset.id);
       saveViewState(focusId);
     }
   });
   window.addEventListener('pagehide', () => saveViewState(focusId));
-  window.addEventListener('pageshow', e => { if (e.persisted) focusId = null; }); // back from the edit page
+  window.addEventListener('pageshow', e => { if (e.persisted) focusId = null; }); // back from the item page
 
   // Scroll once sort.js has ordered the cards (its DOMContentLoaded handler
   // runs after this one), and again when photos have loaded and moved the

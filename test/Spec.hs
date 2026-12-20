@@ -285,9 +285,17 @@ main = hspec $ do
     it "puts the text fields on the item cards for sorting" $ do
       resp <- get "/"
       liftIO $ simpleBody resp `shouldSatisfy` containsText "data-description=\"Hammer\""
-    it "links each item card to its photo field" $ do
+    it "links each item card to its item page" $ do
       resp <- get "/"
-      liftIO $ simpleBody resp `shouldSatisfy` containsText "href=\"/edit/0#photo\""
+      liftIO $ simpleBody resp `shouldSatisfy` containsText "href=\"/item/0\""
+    it "shows an item with all its properties" $ do
+      postForm "/edit/0" [] "description=Hammer&category=tool%2C+toy&location=garage&value=12.5" `shouldRespondWith` 302
+      resp <- get "/item/0"
+      get "/item/0" `shouldRespondWith` 200
+      forM_ ["Hammer", "Category", "tool", "toy", "garage", "12.50", "Expiry date", "href=\"/edit/0\"", "href=\"/edit/0#photo\""] $ \t ->
+        liftIO $ simpleBody resp `shouldSatisfy` containsText t
+      get "/item/99" `shouldRespondWith` 404
+      get "/item/x" `shouldRespondWith` 400
     it "shows the crop editor on the edit form" $ do
       resp <- get "/edit/0"
       liftIO $ simpleBody resp `shouldSatisfy` containsText "id=\"photo-editor\""
@@ -325,7 +333,7 @@ main = hspec $ do
       liftIO $ simpleBody resp `shouldSatisfy` containsText "id=\"icon-search\""
       liftIO $ simpleBody resp `shouldNotSatisfy` containsText "id=\"icon-LICENSE\""
     it "has no inline event handlers, which the CSP would block" $ do
-      forM_ ["/", "/add", "/edit/0"] $ \path -> do
+      forM_ ["/", "/add", "/edit/0", "/item/0"] $ \path -> do
         resp <- get path
         liftIO $ forM_ ["onclick=", "oninput=", "onerror=", "onload=", "onchange=", "onsubmit="] $ \attr ->
           simpleBody resp `shouldNotSatisfy` containsText attr
