@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
-{- | The inventory database: an SQLite file @inven.db@ plus a @photos@
-directory, both in the data directory.
+{- | The inventory database: an SQLite file @inven.db@ plus @photos@ and
+@invoices@ directories, all in the data directory.
 
 Every operation opens its own connection, so the command line and a
 running @inven serve@ can use the same inventory at the same time; SQLite
@@ -12,6 +12,7 @@ module Store
   ( Store
   , storeDir
   , photosDir
+  , invoicesDir
   , openStore
   , listItems
   , getItem
@@ -26,6 +27,9 @@ module Store
   , storePhoto
   , removeItemPhoto
   , isPhotoFileName
+  , storeInvoice
+  , removeItemInvoice
+  , isInvoiceFileName
   )
 where
 
@@ -34,7 +38,7 @@ import Control.Monad (filterM, forM, forM_, unless, when)
 import qualified Data.ByteString as BS
 import Data.Char (isDigit, toLower)
 import Data.List (nubBy, (\\))
-import Data.Maybe (catMaybes, listToMaybe, mapMaybe)
+import Data.Maybe (listToMaybe, mapMaybe)
 import Data.String (fromString)
 import qualified Data.Text as T
 import Data.Time.Clock.POSIX (getPOSIXTime)
@@ -51,6 +55,9 @@ newtype Store = Store {storeDir :: FilePath}
 photosDir :: Store -> FilePath
 photosDir st = storeDir st </> "photos"
 
+invoicesDir :: Store -> FilePath
+invoicesDir st = storeDir st </> "invoices"
+
 dbPath :: Store -> FilePath
 dbPath st = storeDir st </> "inven.db"
 
@@ -62,6 +69,7 @@ openStore :: FilePath -> IO Store
 openStore dir = do
   let st = Store dir
   createDirectoryIfMissing True (photosDir st)
+  createDirectoryIfMissing True (invoicesDir st)
   withConn st migrate
   importLegacyYaml st
   return st
@@ -94,6 +102,7 @@ migrations =
       \ , photo TEXT\
       \ )"
     ]
+  , ["ALTER TABLE items ADD COLUMN invoice TEXT"]
   ]
 
 migrate :: Connection -> IO ()
@@ -112,12 +121,13 @@ migrate conn = withImmediateTransaction conn $ do
 -- Items --------------------------------------------------------------------
 
 columns :: Query
-columns = "id, description, value, price, date, quantity, category, container, location, expiry, photo"
+columns = "id, description, value, price, date, quantity, category, container, location, expiry, photo, invoice"
 
 instance FromRow Item where
   fromRow =
     Item
       <$> field
+      <*> field
       <*> field
       <*> field
       <*> field
@@ -142,6 +152,7 @@ itemFields item =
   , toField (location item)
   , toField (expiry item)
   , toField (photo item)
+  , toField (invoice item)
   ]
 
 listItems :: Store -> IO [Item]
@@ -162,8 +173,8 @@ insertItem :: Store -> Item -> IO ItemId
 insertItem st item = withConn st $ \conn -> do
   execute
     conn
-    "INSERT INTO items (description, value, price, date, quantity, category, container, location, expiry, photo)\
-    \ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO items (description, value, price, date, quantity, category, container, location, expiry, photo, invoice)\
+    \ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     (itemFields item)
   fromIntegral <$> lastInsertRowId conn
 
@@ -171,7 +182,7 @@ insertWithId :: Connection -> Item -> IO ()
 insertWithId conn item =
   execute
     conn
-    ("INSERT INTO items (" <> columns <> ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    ("INSERT INTO items (" <> columns <> ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
     (toField (itemId item) : itemFields item)
 
 -- | Overwrite the item with the same ID. False if there is no such item.
@@ -180,7 +191,7 @@ updateItem st item = withConn st $ \conn -> do
   execute
     conn
     "UPDATE items SET description = ?, value = ?, price = ?, date = ?, quantity = ?,\
-    \ category = ?, container = ?, location = ?, expiry = ?, photo = ? WHERE id = ?"
+    \ category = ?, container = ?, location = ?, expiry = ?, photo = ?, invoice = ? WHERE id = ?"
     (itemFields item ++ [toField (itemId item)])
   (> 0) <$> changes conn
 
@@ -210,14 +221,14 @@ renameValue st listField from to = withConn st $ \conn -> withImmediateTransacti
     vals = filter (not . T.null) $ map T.strip $ T.splitOn "," old
     new val = if sameAs from val || sameAs to val then to else val
 
--- | Delete an item and its photo. False if there is no such item.
+-- | Delete an item with its photo and invoice. False if there is no such item.
 deleteItem :: Store -> ItemId -> IO Bool
 deleteItem st i = do
   removed <- withConn st $ \conn -> withImmediateTransaction conn $ do
     item <- getItemWith conn i
     execute conn "DELETE FROM items WHERE id = ?" (Only i)
     return item
-  mapM_ (removePhoto st) (removed >>= photo)
+  mapM_ (removeItemFiles st) removed
   return (not (null removed))
 
 -- | Use up one piece of an item; returns the remaining quantity.
@@ -229,15 +240,15 @@ consumeItem st i = withConn st $ \conn -> withImmediateTransaction conn $ do
 -- | Delete all items with quantity zero; returns how many were deleted.
 pruneItems :: Store -> IO Int
 pruneItems st = do
-  photos <- withConn st $ \conn -> withImmediateTransaction conn $ do
-    rows <- query_ conn "SELECT photo FROM items WHERE quantity = 0"
+  pruned <- withConn st $ \conn -> withImmediateTransaction conn $ do
+    rows <- query_ conn ("SELECT " <> columns <> " FROM items WHERE quantity = 0")
     execute_ conn "DELETE FROM items WHERE quantity = 0"
-    return (map fromOnly rows :: [Maybe FilePath])
-  mapM_ (removePhoto st) (catMaybes photos)
-  return (length photos)
+    return rows
+  mapM_ (removeItemFiles st) pruned
+  return (length pruned)
 
 {- | Replace the whole inventory, keeping the given IDs (used by @inven edit@).
-Photos of items that are gone are deleted.
+Photos and invoices that no item has any more are deleted.
 -}
 replaceItems :: Store -> [Item] -> IO ()
 replaceItems st items = do
@@ -245,59 +256,104 @@ replaceItems st items = do
   withConn st $ \conn -> withImmediateTransaction conn $ do
     execute_ conn "DELETE FROM items"
     mapM_ (insertWithId conn) items
-  mapM_ (removePhoto st) (mapMaybe photo before \\ mapMaybe photo items)
+  mapM_ (removeFile' st PhotoFile) (mapMaybe photo before \\ mapMaybe photo items)
+  mapM_ (removeFile' st InvoiceFile) (mapMaybe invoice before \\ mapMaybe invoice items)
 
--- Photos -------------------------------------------------------------------
+-- Photos and invoices -----------------------------------------------------
 
-{- | Photo file names are generated by 'storePhoto': @<id>-<time>.<ext>@ (or
-@<id>.<ext>@ from inven 1.0). Nothing else in the photos directory is served.
+-- | The kinds of files an item can have, each in its own directory.
+data FileKind = PhotoFile | InvoiceFile
+  deriving (Eq)
+
+kindDir :: Store -> FileKind -> FilePath
+kindDir st PhotoFile = photosDir st
+kindDir st InvoiceFile = invoicesDir st
+
+kindExtensions :: FileKind -> [String]
+kindExtensions PhotoFile = photoExtensions
+kindExtensions InvoiceFile = [".pdf"]
+
+kindColumn :: FileKind -> Query
+kindColumn PhotoFile = "photo"
+kindColumn InvoiceFile = "invoice"
+
+kindField :: FileKind -> Item -> Maybe FilePath
+kindField PhotoFile = photo
+kindField InvoiceFile = invoice
+
+{- | File names are generated by 'storeFile': @<id>-<time>.<ext>@ (or
+@<id>.<ext>@ for photos from inven 1.0). Nothing else in the photos and
+invoices directories is served.
 -}
-isPhotoFileName :: FilePath -> Bool
-isPhotoFileName name =
+isFileName :: FileKind -> FilePath -> Bool
+isFileName kind name =
   case splitExtension name of
     (base@(first : _), ext) ->
       isDigit first
         && all (\c -> isDigit c || c == '-') base
-        && map toLower ext `elem` photoExtensions
+        && map toLower ext `elem` kindExtensions kind
     _ -> False
+
+isPhotoFileName, isInvoiceFileName :: FilePath -> Bool
+isPhotoFileName = isFileName PhotoFile
+isInvoiceFileName = isFileName InvoiceFile
 
 {- | Save a photo for an item, replacing its previous photo. The extension
 (e.g. @.jpg@) must be one of 'photoExtensions'. False if there is no such item.
 -}
 storePhoto :: Store -> ItemId -> String -> BS.ByteString -> IO Bool
-storePhoto st i ext contents = do
+storePhoto st = storeFile st PhotoFile
+
+-- | Save the invoice (a PDF) of an item, replacing its previous one.
+storeInvoice :: Store -> ItemId -> BS.ByteString -> IO Bool
+storeInvoice st i = storeFile st InvoiceFile i ".pdf"
+
+storeFile :: Store -> FileKind -> ItemId -> String -> BS.ByteString -> IO Bool
+storeFile st kind i ext contents = do
   let ext' = map toLower ext
-  unless (ext' `elem` photoExtensions) $
+  unless (ext' `elem` kindExtensions kind) $
     throwIO $
       userError $
-        "Unsupported photo type " ++ show ext ++ "; use one of " ++ unwords photoExtensions
+        "Unsupported file type " ++ show ext ++ "; use one of " ++ unwords (kindExtensions kind)
   stamp <- (round :: Double -> Integer) . realToFrac <$> getPOSIXTime
-  -- The time stamp gives replaced photos a new URL, so browsers do not show
+  -- The time stamp gives replaced files a new URL, so browsers do not show
   -- a cached old one.
   let name = show i ++ "-" ++ show stamp ++ ext'
-  BS.writeFile (photosDir st </> name) contents
+  BS.writeFile (kindDir st kind </> name) contents
   old <- withConn st $ \conn -> withImmediateTransaction conn $ do
     item <- getItemWith conn i
-    execute conn "UPDATE items SET photo = ? WHERE id = ?" (Just name, i)
+    execute conn ("UPDATE items SET " <> kindColumn kind <> " = ? WHERE id = ?") (Just name, i)
     return item
   case old of
-    Nothing -> removePhoto st name >> return False
+    Nothing -> removeFile' st kind name >> return False
     Just item -> do
-      forM_ (photo item) $ \oldName -> when (oldName /= name) (removePhoto st oldName)
+      forM_ (kindField kind item) $ \oldName -> when (oldName /= name) (removeFile' st kind oldName)
       return True
 
 -- | Remove an item's photo, if it has one.
 removeItemPhoto :: Store -> ItemId -> IO ()
-removeItemPhoto st i = do
+removeItemPhoto st = removeItemFile st PhotoFile
+
+-- | Remove an item's invoice, if it has one.
+removeItemInvoice :: Store -> ItemId -> IO ()
+removeItemInvoice st = removeItemFile st InvoiceFile
+
+removeItemFile :: Store -> FileKind -> ItemId -> IO ()
+removeItemFile st kind i = do
   old <- withConn st $ \conn -> withImmediateTransaction conn $ do
     item <- getItemWith conn i
-    execute conn "UPDATE items SET photo = NULL WHERE id = ?" (Only i)
-    return (item >>= photo)
-  mapM_ (removePhoto st) old
+    execute conn ("UPDATE items SET " <> kindColumn kind <> " = NULL WHERE id = ?") (Only i)
+    return (item >>= kindField kind)
+  mapM_ (removeFile' st kind) old
 
-removePhoto :: Store -> FilePath -> IO ()
-removePhoto st name = when (isPhotoFileName name) $ do
-  let path = photosDir st </> name
+-- | Delete the photo and invoice files of an item that is gone.
+removeItemFiles :: Store -> Item -> IO ()
+removeItemFiles st item =
+  forM_ [PhotoFile, InvoiceFile] $ \kind -> mapM_ (removeFile' st kind) (kindField kind item)
+
+removeFile' :: Store -> FileKind -> FilePath -> IO ()
+removeFile' st kind name = when (isFileName kind name) $ do
+  let path = kindDir st kind </> name
   exists <- doesFileExist path
   when exists (removeFile path)
 

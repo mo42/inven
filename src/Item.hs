@@ -52,6 +52,8 @@ data Item = Item
   , expiry :: Maybe Day
   , photo :: Maybe FilePath
   -- ^ file name in the photos directory
+  , invoice :: Maybe FilePath
+  -- ^ file name of the invoice (a PDF) in the invoices directory
   }
   deriving (Eq, Generic, Show)
 

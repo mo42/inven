@@ -4,9 +4,12 @@
 {- | Web assets compiled into the binary, so that @inven serve@ works no
 matter where it is started from or installed to.
 -}
-module Assets (webAsset, iconSprite) where
+module Assets (webAsset, devAsset, iconSprite) where
 
+import Control.Exception (IOException, try)
 import Data.ByteString (ByteString)
+import qualified Data.ByteString as BS
+import Data.Either (fromRight)
 import Data.FileEmbed (embedDir, embedFile)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -35,6 +38,18 @@ icons = $(embedDir "vendor/icons")
 -- | Content type and contents of the asset at the given URL path.
 webAsset :: FilePath -> Maybe (Text, ByteString)
 webAsset path = lookup path assets
+
+{- | Like 'webAsset', but read from the current directory (the source
+directory, for @inven serve --dev@), so changes show without rebuilding.
+Falls back to the built-in file if it cannot be read. Only the paths of
+built-in assets are read.
+-}
+devAsset :: FilePath -> IO (Maybe (Text, ByteString))
+devAsset path = case webAsset path of
+  Nothing -> return Nothing
+  Just (contentType, builtIn) -> do
+    fromDisk <- try (BS.readFile path) :: IO (Either IOException ByteString)
+    return $ Just (contentType, fromRight builtIn fromDisk)
 
 assets :: [(FilePath, (Text, ByteString))]
 assets =

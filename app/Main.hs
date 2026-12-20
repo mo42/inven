@@ -28,7 +28,7 @@ main = do
       purchaseDay <- maybe getCurrentDay return itemDate
       newId <-
         insertItem store $
-          Item 0 itemDesc itemValue itemPrice purchaseDay itemQty itemCategory itemContainer itemLocation itemExpiry Nothing
+          Item 0 itemDesc itemValue itemPrice purchaseDay itemQty itemCategory itemContainer itemLocation itemExpiry Nothing Nothing
       forM_ photoPath (addPhoto store newId)
       printf "Added item %d.\n" newId
     Remove removeId -> do
@@ -63,9 +63,9 @@ main = do
     Export -> do
       inventory <- listItems store
       BS.putStr (encodeItemsYaml inventory)
-    Serve host port -> do
+    Serve host port dev -> do
       password <- getPassword
-      serveInventory host port password store
+      serveInventory host port password (if dev then Dev else Normal) store
 
 {- | The password for the web app: from the file named by
 @INVEN_PASSWORD_FILE@ (e.g. a Docker secret, so the password does not show

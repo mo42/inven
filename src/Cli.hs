@@ -22,7 +22,7 @@ data Command
   | Expired
   | List
   | Export
-  | Serve String Int
+  | Serve String Int Bool
 
 addParser :: Parser Command
 addParser =
@@ -140,23 +140,30 @@ serveParser =
           <> showDefault
           <> help "Port to listen on"
       )
+    <*> switch
+      ( long "dev"
+          <> help "For working on inven: read styles and scripts from the current directory on every request and tell browsers not to cache anything"
+      )
 
 mainParser :: Parser Command
 mainParser =
   subparser $
-    command "add" (info addParser (progDesc "Add item"))
-      <> command "find" (info findParser (progDesc "Find item by reg. exp."))
-      <> command "remove" (info removeParser (progDesc "Remove item"))
-      <> command "value" (info (pure Value) (progDesc "Sum of all values"))
-      <> command "count" (info (pure Count) (progDesc "Number of items"))
-      <> command "edit" (info (pure Edit) (progDesc "Edit items in editor manually"))
-      <> command "consume" (info consumeParser (progDesc "Consume item (i.e., decrement quantity)"))
-      <> command "prune" (info (pure Prune) (progDesc "Clear items where quantity is zero"))
-      <> command "show" (info showParser (progDesc "Show item"))
-      <> command "expired" (info (pure Expired) (progDesc "List expired items"))
-      <> command "list" (info (pure List) (progDesc "List all items"))
-      <> command "export" (info (pure Export) (progDesc "Print all items as YAML (e.g. for backups)"))
-      <> command "serve" (info serveParser (progDesc "Start web server for browsing inventory"))
+    cmd "add" addParser "Add item"
+      <> cmd "find" findParser "Find item by reg. exp."
+      <> cmd "remove" removeParser "Remove item"
+      <> cmd "value" (pure Value) "Sum of all values"
+      <> cmd "count" (pure Count) "Number of items"
+      <> cmd "edit" (pure Edit) "Edit items in editor manually"
+      <> cmd "consume" consumeParser "Consume item (i.e., decrement quantity)"
+      <> cmd "prune" (pure Prune) "Clear items where quantity is zero"
+      <> cmd "show" showParser "Show item"
+      <> cmd "expired" (pure Expired) "List expired items"
+      <> cmd "list" (pure List) "List all items"
+      <> cmd "export" (pure Export) "Print all items as YAML (e.g. for backups)"
+      <> cmd "serve" serveParser "Start web server for browsing inventory"
+ where
+  -- Each command with its own --help.
+  cmd name parser desc = command name (info (parser <**> helper) (progDesc desc))
 
 getParsedArgs :: IO Command
 getParsedArgs = execParser $ info (mainParser <**> helper) fullDesc

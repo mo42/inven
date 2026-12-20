@@ -7,6 +7,7 @@
 -- | The web app served by @inven serve@.
 module Web
   ( renderInventory
+  , ServeMode (..)
   , serveInventory
   , inventoryApp
   , isPublicFile
@@ -17,7 +18,7 @@ module Web
   )
 where
 
-import Assets (iconSprite, webAsset)
+import Assets (devAsset, iconSprite, webAsset)
 import Control.Applicative ((<|>))
 import Control.Monad (forM_, void, when)
 import Control.Monad.IO.Class (liftIO)
@@ -48,6 +49,7 @@ import Network.Wai.Middleware.RequestSizeLimit (defaultRequestSizeLimitSettings,
 import Network.Wai.Middleware.Static hiding ((<|>))
 import Network.Wai.Parse (FileInfo (..))
 import Store
+import System.Directory (doesFileExist)
 import System.IO (hPutStrLn, stderr)
 import Text.Printf
 import Text.Read (readMaybe)
@@ -175,6 +177,18 @@ renderItem item =
         metaEntry "sell" "Category" (category item)
         metaEntry "location_on" "Location" (location item)
         metaEntry "inventory_2" "Container" (container item)
+        -- Opens the PDF; above the card link, like the buttons.
+        forM_ (invoice item) $ \name ->
+          li_ [class_ "card-meta-entry card-invoice-entry"] $
+            a_
+              [ class_ "card-invoice"
+              , href_ (T.pack ("/invoices/" ++ name))
+              , target_ "_blank"
+              , rel_ "noopener"
+              , title_ "Invoice (PDF)"
+              , makeAttribute "aria-label" "Invoice (PDF)"
+              ]
+              (icon "receipt_long")
     div_ [class_ "card-actions"] $ do
       when (quantity item > 1) $
         span_ [class_ "card-quantity", title_ "Quantity"] $
@@ -231,6 +245,12 @@ renderItemView item = html_ $ do
         listEntry "sell" "Category" (category item)
         listEntry "inventory_2" "Container" (container item)
         listEntry "location_on" "Location" (location item)
+        property "Invoice" $ case invoice item of
+          Just name ->
+            a_ [class_ "view-tag view-invoice", href_ (T.pack ("/invoices/" ++ name)), target_ "_blank", rel_ "noopener"] $ do
+              icon "receipt_long"
+              "PDF"
+          Nothing -> a_ [class_ "view-add-invoice", href_ (editUrl <> "#item-invoice")] "Add invoice"
         entry "Quantity" (Just (show (quantity item)))
         entry "Value" (money <$> value item)
         entry "Price" (money <$> price item)
@@ -329,6 +349,16 @@ renderItemForm maybeItem = html_ $ do
           -- Any image the browser can show; the editor turns it into a JPEG.
           input_ [type_ "file", name_ "photo", id_ "item-photo", accept_ "image/*"]
           renderPhotoEditor
+        div_ [class_ "form-group"] $ do
+          label_ [for_ "item-invoice"] "Invoice (PDF)"
+          forM_ (maybeItem >>= invoice) $ \name -> do
+            a_ [class_ "form-invoice", href_ (T.pack ("/invoices/" ++ name)), target_ "_blank", rel_ "noopener"] $ do
+              icon "receipt_long"
+              "Current invoice"
+            label_ [class_ "checkbox-label"] $ do
+              input_ [type_ "checkbox", name_ "remove-invoice", value_ "1"]
+              " Remove invoice"
+          input_ [type_ "file", name_ "invoice", id_ "item-invoice", accept_ "application/pdf,.pdf"]
         button_ [type_ "submit", class_ "submit-btn"] (if isNothing maybeItem then "Add Item" else "Update Item")
  where
   pageTitle :: T.Text
@@ -408,7 +438,9 @@ photos in @photos/@. Everything else, in particular the inventory database
 itself, stays private.
 -}
 isPublicFile :: FilePath -> Bool
-isPublicFile path = maybe False isPhotoFileName (stripPrefix "photos/" path)
+isPublicFile path =
+  maybe False isPhotoFileName (stripPrefix "photos/" path)
+    || maybe False isInvoiceFileName (stripPrefix "invoices/" path)
 
 {- | Reject state-changing requests that a browser sends on behalf of another
 site (CSRF). Current browsers say where a request comes from in
@@ -488,29 +520,42 @@ constantTimeEq a b =
   DBS.length a == DBS.length b
     && foldl' (.|.) 0 (DBS.zipWith (\x y -> ord x `xor` ord y) a b) == 0
 
-serveInventory :: String -> Int -> Maybe String -> Store -> IO ()
-serveInventory host port password store = do
+{- | 'Dev' (@inven serve --dev@) is for working on inven itself: styles and
+scripts are read from the current directory on every request, and browsers
+are told not to cache anything, so a reload always shows the latest files.
+-}
+data ServeMode = Normal | Dev
+  deriving (Eq, Show)
+
+serveInventory :: String -> Int -> Maybe String -> ServeMode -> Store -> IO ()
+serveInventory host port password mode store = do
   putStrLn $ "Serving inventory on http://" ++ host ++ ":" ++ show port
+  when (mode == Dev) $ do
+    inSource <- doesFileExist "style.css"
+    if inSource
+      then putStrLn "Development mode: styles and scripts are read from this directory on every request."
+      else hPutStrLn stderr "Warning: --dev, but there is no style.css here; start inven in its source directory. Using the built-in files."
   let public = host `notElem` ["127.0.0.1", "localhost", "::1"]
   when (public && isNothing password) $
     hPutStrLn stderr "Warning: listening on a non-local address without a password. Set INVEN_PASSWORD_FILE or INVEN_PASSWORD to require one."
   when (public && maybe False ((< 16) . length) password) $
     hPutStrLn stderr "Warning: the password is shorter than 16 characters. Use a long random one, e.g. from `openssl rand -base64 24`."
-  app <- inventoryApp password store
+  app <- inventoryApp password mode store
   runSettings (setHost (fromString host) $ setPort port defaultSettings) app
 
 {- | The web app as a WAI application: security headers (on every response,
 also the password prompt), password check (if a password is set), request
 size limit, CSRF protection, photos, and the routes.
 -}
-inventoryApp :: Maybe String -> Store -> IO Application
-inventoryApp password store = do
-  app <- scottyApp (routes store)
+inventoryApp :: Maybe String -> ServeMode -> Store -> IO Application
+inventoryApp password mode store = do
+  app <- scottyApp (routes mode store)
   return $
-    securityHeaders $
-      maybe id (requirePassword . DBS.pack) password $
-        limitRequestSize $
-          sameOriginOnly app
+    (if mode == Dev then addHeaders [("Cache-Control", "no-store")] else id) $
+      securityHeaders $
+        maybe id (requirePassword . DBS.pack) password $
+          limitRequestSize $
+            sameOriginOnly app
 
 -- | Run an action on the item with the ID from the URL, or answer 400/404.
 withItem :: Store -> (Item -> ActionM ()) -> ActionM ()
@@ -539,6 +584,22 @@ uploadedPhoto = do
             Nothing -> Left "Unsupported photo type; please use JPEG, PNG, WebP, or GIF"
 
 -- | The file extension for the image format of the given file contents.
+
+{- | The invoice uploaded with a form, if any, or an error message if it is
+not a PDF (checked by its contents).
+-}
+uploadedInvoice :: ActionM (Maybe (Either TL.Text DBS.ByteString))
+uploadedInvoice = do
+  uploads <- files
+  return $ case [info | ("invoice", info) <- uploads, not (DBL.null (fileContent info))] of
+    [] -> Nothing
+    info : _ ->
+      let contents = DBL.toStrict (fileContent info)
+       in Just $
+            if "%PDF-" `DBS.isPrefixOf` contents
+              then Right contents
+              else Left "The invoice has to be a PDF file"
+
 photoType :: DBS.ByteString -> Maybe String
 photoType contents
   | "\xFF\xD8\xFF" `DBS.isPrefixOf` contents = Just ".jpg"
@@ -562,12 +623,13 @@ applyForm form it =
     , expiry = fromRight (expiry it) (formExpiry form)
     }
 
-routes :: Store -> ScottyM ()
-routes store = do
+routes :: ServeMode -> Store -> ScottyM ()
+routes mode store = do
   middleware $ staticPolicy (predicate isPublicFile >-> addBase (storeDir store))
   get (regex "^/(style\\.css|script\\.js|sort\\.js|photo-editor\\.js|item-fields\\.js|vendor/[a-z0-9.-]+)$") $ do
     path <- param "1"
-    case webAsset path of
+    found <- liftIO $ if mode == Dev then devAsset path else return (webAsset path)
+    case found of
       Nothing -> next
       Just (contentType, contents) -> do
         setHeader "Content-Type" (TL.fromStrict contentType)
@@ -581,13 +643,16 @@ routes store = do
   post "/add" $ do
     form <- readItemForm
     upload <- uploadedPhoto
-    case validate form upload of
+    invoiceUpload <- uploadedInvoice
+    case validate form upload invoiceUpload of
       Just err -> status badRequest400 >> html err
       Nothing -> do
         today <- liftIO getCurrentDay
-        let blank = Item 0 "" Nothing Nothing today 1 Nothing Nothing Nothing Nothing Nothing
+        let blank = Item 0 "" Nothing Nothing today 1 Nothing Nothing Nothing Nothing Nothing Nothing
         newId <- liftIO $ insertItem store (applyForm form blank)
-        liftIO $ savePhoto newId upload
+        liftIO $ do
+          savePhoto newId upload
+          saveInvoice newId invoiceUpload
         redirect "/"
   get "/inventory" $ do
     inventory <- liftIO $ listItems store
@@ -628,22 +693,30 @@ routes store = do
     withItem store $ \item -> do
       form <- readItemForm
       upload <- uploadedPhoto
+      invoiceUpload <- uploadedInvoice
       removePhotoRequested <- isJust <$> optParam "remove-photo"
-      case validate form upload of
+      removeInvoiceRequested <- isJust <$> optParam "remove-invoice"
+      case validate form upload invoiceUpload of
         Just err -> status badRequest400 >> html err
         Nothing -> do
           liftIO $ do
             _ <- updateItem store (applyForm form item)
             when (removePhotoRequested && isNothing upload) $ removeItemPhoto store (itemId item)
+            when (removeInvoiceRequested && isNothing invoiceUpload) $ removeItemInvoice store (itemId item)
             savePhoto (itemId item) upload
+            saveInvoice (itemId item) invoiceUpload
           redirect "/"
  where
-  validate form upload
+  validate form upload invoiceUpload
     | null (formDescription form) = Just "Description is required"
     | Left err <- formDate form = Just err
     | Left err <- formExpiry form = Just err
     | Just (Left err) <- upload = Just err
+    | Just (Left err) <- invoiceUpload = Just err
     | otherwise = Nothing
   savePhoto i upload = forM_ upload $ \case
     Right (ext, contents) -> void (storePhoto store i ext contents)
+    Left _ -> return ()
+  saveInvoice i invoiceUpload = forM_ invoiceUpload $ \case
+    Right contents -> void (storeInvoice store i contents)
     Left _ -> return ()

@@ -74,14 +74,14 @@ cannot mount single files under `/run`.
 
 ## Usage
 
-The inventory is an SQLite database `inven.db` with a `photos` folder next
-to it, in `~/.local/share/inven` (more precisely `$XDG_DATA_HOME/inven`).
+The inventory is an SQLite database `inven.db` with `photos` and `invoices`
+folders next to it, in `~/.local/share/inven` (more precisely `$XDG_DATA_HOME/inven`).
 Set `INVEN_DATA_DIR` to use another directory, e.g. a folder shared by your
 household. The command line and a running `inven serve` can be used at the
 same time.
 
 **Backups:** copy the whole data directory, or run `inven export > backup.yml`
-for a readable copy of all items (without the photos).
+for a readable copy of all items (without the photos and invoices).
 
 **Upgrading from inven 1.0:** the first run of a newer version imports the old
 `inventory.yml` and photos into the database and renames the file to
@@ -153,8 +153,13 @@ once. If the new name exists already, the two are merged.
 
 To add a photo, open the item and click **Add photo**; to change one, use
 the photo field in the edit form. After picking a photo (or taking one with a
-phone's camera) you can crop and rotate it before
-saving; it is stored as a JPEG of at most 1600 pixels.
+phone's camera) you can crop and rotate it before saving; it is stored as a
+JPEG of at most 1600 pixels.
+
+Each item can also keep its invoice as a PDF: choose it in the **Invoice**
+field of the add or edit form. The item page lists it with the other
+properties, and the item's card shows a receipt icon next to its category,
+location and container; both open the PDF.
 
 By default the server only accepts connections from the same computer. To use
 it from phones or other computers in your home network, listen on `0.0.0.0`
@@ -169,7 +174,8 @@ network over a VPN such as WireGuard or Tailscale.
 
 The web app sends a strict Content Security Policy and related headers,
 rejects form posts from other sites, accepts request bodies of at most 10 MB,
-and only stores photos whose contents are JPEG, PNG, WebP or GIF images.
+and only stores photos whose contents are JPEG, PNG, WebP or GIF images and
+invoices that are PDF files. Photo and invoice of one upload share the 10 MB.
 
 ### Add item to your inventory
 
@@ -208,6 +214,21 @@ ID Category                    Description  Purchased Value Price Quantity
 01 music                       Yamaha CP50 2015-10-01 450.0  none        1
 02 music    Bach The Well-Tempered Clavier 2019-04-02  none  20.0        1
 ```
+
+## Development
+
+Run the tests with `stack test`. While working on the web app, start the
+server from the source directory with `--dev` and a separate data directory:
+
+```sh
+INVEN_DATA_DIR=/tmp/inven-dev stack run -- serve --dev
+```
+
+Styles and scripts (`style.css`, `*.js`, `vendor/`) are then read from the
+source directory on every request and browsers are told not to cache
+anything, so a reload shows your changes right away. Changes to the Haskell
+code still need a restart. Without `--dev`, inven serves the copies built
+into the binary.
 
 ## License
 

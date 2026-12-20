@@ -2,6 +2,7 @@
 
 module Main (main) where
 
+import Assets (devAsset, webAsset)
 import Control.Exception (IOException, bracket, try)
 import Control.Monad (forM_, replicateM_, (>=>))
 import Data.ByteString (ByteString)
@@ -17,7 +18,7 @@ import Network.Wai (Application)
 import Network.Wai.Handler.Warp (testWithApplication)
 import Network.Wai.Test (SResponse (simpleBody))
 import Store
-import System.Directory (doesFileExist)
+import System.Directory (doesFileExist, listDirectory, withCurrentDirectory)
 import System.Environment (setEnv)
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
@@ -42,18 +43,22 @@ item i desc =
     , location = Nothing
     , expiry = Nothing
     , photo = Nothing
+    , invoice = Nothing
     }
 
 {- | Run each test against the web app on a fresh, temporary data directory
 holding the given items.
 -}
 withApp :: Maybe String -> [Item] -> SpecWith ((), Application) -> Spec
-withApp password items = around_ inTempDataDir . with app
+withApp = withAppIn Normal
+
+withAppIn :: ServeMode -> Maybe String -> [Item] -> SpecWith ((), Application) -> Spec
+withAppIn mode password items = around_ inTempDataDir . with app
  where
   app = do
     st <- getDataDir >>= openStore
     replaceItems st items
-    inventoryApp password st
+    inventoryApp password mode st
 
 inTempDataDir :: IO () -> IO ()
 inTempDataDir action = withSystemTempDirectory "inven-test" $ \dir -> do
@@ -69,7 +74,11 @@ postForm path headers =
 
 -- | A multipart form with text fields and one file field named "photo".
 postMultipart :: ByteString -> [(BL.ByteString, BL.ByteString)] -> (BL.ByteString, BL.ByteString, BL.ByteString) -> WaiSession st SResponse
-postMultipart path fields (fileName, contentType, contents) =
+postMultipart path fields = postMultipartFile path fields "photo"
+
+-- | A multipart form with text fields and one file field.
+postMultipartFile :: ByteString -> [(BL.ByteString, BL.ByteString)] -> BL.ByteString -> (BL.ByteString, BL.ByteString, BL.ByteString) -> WaiSession st SResponse
+postMultipartFile path fields fileField (fileName, contentType, contents) =
   request methodPost path [(hContentType, "multipart/form-data; boundary=" <> boundary)] body
  where
   boundary = "inventestboundary"
@@ -77,7 +86,9 @@ postMultipart path fields (fileName, contentType, contents) =
   body =
     mconcat [part ("Content-Disposition: form-data; name=\"" <> k <> "\"") v | (k, v) <- fields]
       <> part
-        ( "Content-Disposition: form-data; name=\"photo\"; filename=\""
+        ( "Content-Disposition: form-data; name=\""
+            <> fileField
+            <> "\"; filename=\""
             <> fileName
             <> "\"\r\nContent-Type: "
             <> contentType
@@ -92,6 +103,9 @@ jpegBytes, pngBytes, webpBytes :: ByteString
 jpegBytes = "\xFF\xD8\xFF\xE0jpegdata"
 pngBytes = "\x89PNG\r\n\x1A\npngdata"
 webpBytes = "RIFF\0\0\0\0WEBPVP8 webpdata"
+
+pdfBytes :: BL.ByteString
+pdfBytes = "%PDF-1.4\n% test invoice\n%%EOF\n"
 
 -- | The Content-Security-Policy the app sends.
 csp :: ByteString
@@ -133,14 +147,14 @@ main = hspec $ do
     it "rejects other input" $ parseDay "1.5.2024" `shouldBe` Nothing
 
   describe "isPublicFile" $ do
-    it "allows photos" $
-      map isPublicFile ["photos/3.jpg", "photos/12-1700000000.PNG", "photos/7.webp"]
-        `shouldBe` [True, True, True]
+    it "allows photos and invoices" $
+      map isPublicFile ["photos/3.jpg", "photos/12-1700000000.PNG", "photos/7.webp", "invoices/4-1700000000.pdf"]
+        `shouldBe` [True, True, True, True]
     it "hides everything else" $
       map
         isPublicFile
-        ["inven.db", "inventory.yml", "3.jpg", "photos/.jpg", "photos/a.jpg", "photos/../inven.db", "photos/-1.jpg"]
-        `shouldBe` replicate 7 False
+        ["inven.db", "inventory.yml", "3.jpg", "photos/.jpg", "photos/a.jpg", "photos/../inven.db", "photos/-1.jpg", "photos/3.pdf", "invoices/3.jpg", "invoices/../inven.db"]
+        `shouldBe` replicate 10 False
 
   describe "YAML" $
     it "round-trips all fields" $ do
@@ -154,6 +168,7 @@ main = hspec $ do
               , location = Just "attic"
               , expiry = Just day
               , photo = Just "4-1.jpg"
+              , invoice = Just "4-2.pdf"
               }
       decodeItemsYaml (encodeItemsYaml [full, item 5 "Minimal"]) `shouldBe` Right [full, item 5 "Minimal"]
 
@@ -210,6 +225,20 @@ main = hspec $ do
       BS.readFile (photosDir st </> name) `shouldReturn` "data"
       _ <- deleteItem st i
       doesFileExist (photosDir st </> name) `shouldReturn` False
+    it "stores invoices and deletes them when replaced, pruned or edited away" $ \st -> do
+      i <- insertItem st (item 0 "a")
+      storeInvoice st i "%PDF-1" `shouldReturn` True
+      Just first <- (>>= invoice) <$> getItem st i
+      BS.readFile (invoicesDir st </> first) `shouldReturn` "%PDF-1"
+      Just it' <- getItem st i
+      _ <- updateItem st it'{quantity = 0}
+      pruneItems st `shouldReturn` 1
+      doesFileExist (invoicesDir st </> first) `shouldReturn` False
+      j <- insertItem st (item 0 "b")
+      _ <- storeInvoice st j "%PDF-2"
+      Just second <- (>>= invoice) <$> getItem st j
+      replaceItems st []
+      doesFileExist (invoicesDir st </> second) `shouldReturn` False
     it "rejects unsupported photo types" $ \st -> do
       i <- insertItem st (item 0 "a")
       storePhoto st i ".exe" "x" `shouldThrow` anyIOException
@@ -239,7 +268,7 @@ main = hspec $ do
   describe "request size limit" $
     it "makes the server answer 413 to bodies over the limit" $
       withTempStore $ \st -> do
-        app <- inventoryApp Nothing st
+        app <- inventoryApp Nothing Normal st
         testWithApplication (return app) $ \port -> do
           let bodyLen = maxRequestBytes + 1
               headers =
@@ -411,6 +440,51 @@ main = hspec $ do
         `shouldRespondWith` 302
       resp' <- get "/inventory"
       liftIO $ simpleBody resp' `shouldSatisfy` containsText "\"photo\":null"
+
+  describe "web app invoices" $ withApp Nothing [item 0 "Chair"] $ do
+    it "stores a PDF invoice, serves it and links it from the card and item page" $ do
+      postMultipartFile "/edit/0" [("description", "Chair")] "invoice" ("bill.pdf", "application/pdf", pdfBytes) `shouldRespondWith` 302
+      resp <- get "/item/0"
+      let body = BL.toStrict (simpleBody resp)
+          src = BS.takeWhile (/= 34) (snd (BS.breakSubstring "/invoices/" body))
+      liftIO $ src `shouldSatisfy` BS.isSuffixOf ".pdf"
+      get src `shouldRespondWith` 200{matchHeaders = ["Content-Type" <:> "application/pdf"]}
+      cards <- get "/"
+      liftIO $ simpleBody cards `shouldSatisfy` containsText src
+    it "rejects invoices that are not PDFs" $ do
+      postMultipartFile "/edit/0" [("description", "Chair")] "invoice" ("bill.pdf", "application/pdf", BL.fromStrict jpegBytes) `shouldRespondWith` 400
+      resp <- get "/inventory"
+      liftIO $ simpleBody resp `shouldSatisfy` containsText "\"invoice\":null"
+    it "removes the invoice when editing and with the item" $ do
+      postMultipartFile "/add" [("description", "Desk")] "invoice" ("d.pdf", "application/pdf", pdfBytes) `shouldRespondWith` 302
+      postMultipartFile "/edit/0" [("description", "Chair")] "invoice" ("c.pdf", "application/pdf", pdfBytes) `shouldRespondWith` 302
+      postMultipartFile "/edit/0" [("description", "Chair"), ("remove-invoice", "1")] "invoice" ("", "application/octet-stream", "") `shouldRespondWith` 302
+      resp <- get "/inventory"
+      liftIO $ simpleBody resp `shouldSatisfy` containsText "\"invoice\":null"
+      request methodDelete "/inventory/1" [] "" `shouldRespondWith` 200
+      dir <- liftIO getDataDir
+      liftIO $ listDirectory (dir </> "invoices") `shouldReturn` []
+
+  describe "web app in development mode" $ withAppIn Dev Nothing [item 0 "Chair"] $ do
+    it "tells browsers not to cache anything" $ do
+      get "/" `shouldRespondWith` 200{matchHeaders = ["Cache-Control" <:> "no-store"]}
+      get "/style.css" `shouldRespondWith` 200{matchHeaders = ["Cache-Control" <:> "no-store"]}
+    it "serves the styles from the source directory" $ do
+      resp <- get "/style.css"
+      onDisk <- liftIO $ BL.readFile "style.css"
+      liftIO $ simpleBody resp `shouldBe` onDisk
+
+  describe "devAsset" $ do
+    it "reads assets from the current directory, falling back to the built-in ones" $
+      withSystemTempDirectory "inven-dev" $ \dir -> withCurrentDirectory dir $ do
+        fmap snd <$> devAsset "script.js" `shouldReturn` fmap snd (webAsset "script.js")
+        BS.writeFile "script.js" "// changed"
+        fmap snd <$> devAsset "script.js" `shouldReturn` Just "// changed"
+    it "only reads the files of built-in assets" $
+      withSystemTempDirectory "inven-dev" $ \dir -> withCurrentDirectory dir $ do
+        BS.writeFile "inven.db" "secret"
+        fmap snd <$> devAsset "inven.db" `shouldReturn` Nothing
+        fmap snd <$> devAsset "../inven.db" `shouldReturn` Nothing
 
   describe "web app with password" $ withApp (Just "secret") [] $ do
     it "requires the password" $ do

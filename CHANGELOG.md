@@ -173,3 +173,11 @@ and this project adheres to the
 - Continuous integration on GitHub runs the build and the tests
 - Web app: clicking an item card opens a page with the item's photo and all
   its properties; the pencil button still opens the edit form
+- Web app: keep the invoice of an item as a PDF; it is listed with the other
+  properties on the item page and shown as an icon next to the category, location and
+  container on the item's card. The database
+  gets an `invoice` column (schema 2); older versions of inven cannot open it
+  afterwards
+- `inven serve --dev` for working on inven: styles and scripts are read from
+  the current directory on every request and nothing is cached by browsers
+- Every command has its own `--help` (e.g. `inven serve --help`)
