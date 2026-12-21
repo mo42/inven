@@ -247,6 +247,8 @@
       naW: 46,
       naGap: 10,
       sideLabelW: 128, // label column on wide screens
+      otherIndent: 24, // per level of "Other" breakdown: the band
+      otherLabelIndent: 12, // and its label
       sideLabelMinWidth: 640,
       segPad: 3,
       bottom: 12,
@@ -468,9 +470,19 @@
      * appears directly below it with the categories that "Other" combines,
      * the largest first (and its own "Other" when there are many). Items
      * without any of them are in its "not in Other" segment. The band
-     * disappears again with the selection; it has no chip.
+     * disappears again with the selection; it has no chip. It is indented
+     * by one step per level, and if its parent colours the items, it takes
+     * over the colours: its largest categories get colours, the rest of the
+     * items turn grey. Without it, the colours return to the parent.
      */
     const otherKey = key => `${key}\u0000other`
+    const otherDepth = dim => {
+      let depth = 0
+      for (let d = dim; d && d.parent; d = state.dims.get(d.parent)) depth++
+      return depth
+    }
+    // "Category › Other › Other", for the legend.
+    const fullLabel = dim => (dim.parent && state.dims.has(dim.parent) ? `${fullLabel(state.dims.get(dim.parent))} › ` : '') + dim.label
 
     function otherSelected (key) {
       const dim = state.dims.get(key)
@@ -502,7 +514,13 @@
           state.dims.delete(key)
           state.order = state.order.filter(k => k !== key)
           state.filters.delete(key)
-          if (state.colorBy === key) state.colorBy = state.order.includes(dim.parent) ? dim.parent : null
+          if (state.colorBy === key) {
+            // Back to the nearest band still shown (nested breakdowns go first
+            // or last, depending on the order of the map).
+            let up = dim.parent
+            while (!state.order.includes(up) && up.endsWith(otherKey(''))) up = up.slice(0, -otherKey('').length)
+            state.colorBy = state.order.includes(up) ? up : null
+          }
           again = true
         }
         for (const key of state.order.slice()) {
@@ -510,6 +528,7 @@
           if (!otherSelected(key) || state.dims.has(child)) continue
           state.dims.set(child, otherDimension(state.dims.get(key)))
           if (!state.order.includes(child)) state.order.splice(state.order.indexOf(key) + 1, 0, child)
+          if (state.colorBy === key) state.colorBy = child
           again = true
         }
         changed = changed || again
@@ -752,13 +771,15 @@
       let y = G.top
       state.order.forEach((key, index) => {
         const dim = state.dims.get(key)
-        const row = { key, dim, index, top: y, side }
+        const depth = otherDepth(dim)
+        const row = { key, dim, index, top: y, side, labelIndent: depth * (side ? G.otherLabelIndent : G.otherIndent) }
         row.bandTop = y + (side ? 0 : G.labelH)
         if (dim.type === 'categorical') {
           row.bandBottom = row.bandTop + G.catH
           row.portTop = y
           row.portBottom = row.bandBottom
-          layoutSegments(row, x0, x1)
+          // Breakdowns of "Other" are indented, keeping a minimum width.
+          layoutSegments(row, Math.min(x0 + depth * G.otherIndent, x0 + (x1 - x0) / 2), x1)
         } else {
           row.x0 = x0
           row.x1 = dim.hasMissing ? x1 - G.naW - G.naGap : x1
@@ -1979,7 +2000,7 @@
       legend.selectAll('*').remove()
       if (!dim) return
       legend.append('span').attr('class', 'parallel-plots-legend-title')
-        .text(`Colour: ${dim.label}${dim.multi ? ' (items in several categories are split between their colours)' : ''}`)
+        .text(`Colour: ${fullLabel(dim)}${dim.multi ? ' (items in several categories are split between their colours)' : ''}`)
       colors.labels.forEach((label, k) => {
         const entry = legend.append('span').attr('class', 'parallel-plots-legend-entry')
         entry.append('span').attr('class', 'parallel-plots-swatch').style('background', colors.palette[k])
@@ -2019,8 +2040,8 @@
         const l = enter.append('g').attr('class', 'parallel-plots-label')
         // Invisible hit area, so the whole label can be grabbed.
         l.append('rect').attr('class', 'parallel-plots-label-hit')
-        l.append('text').attr('class', 'parallel-plots-handle').attr('x', G.marginX)
-        l.append('text').attr('class', 'parallel-plots-label-text').attr('x', G.marginX + 16)
+        l.append('text').attr('class', 'parallel-plots-handle')
+        l.append('text').attr('class', 'parallel-plots-label-text')
         l.append('text').attr('class', 'parallel-plots-color-toggle').text('○ colour')
           .append('title').text(`Colour the ${config.noun[1]} by this dimension (click again to turn colours off)`)
         l.append('text').attr('class', 'parallel-plots-clear').text('✕ clear')
@@ -2039,11 +2060,12 @@
       // Side labels: name on the first line, controls on the second.
       const nameY = row.side ? row.bandTop - row.top + 13 : 16
       const controlsY = row.side ? nameY + 16 : 16
-      label.select('.parallel-plots-handle').attr('y', nameY).text('⠿')
-      const text = label.select('.parallel-plots-label-text').attr('y', nameY)
-        .text(row.side ? fitText(row.dim.label, G.sideLabelW - 24, '600 13px system-ui, sans-serif') : row.dim.label)
+      const lx = G.marginX + row.labelIndent // indented for breakdowns of "Other"
+      label.select('.parallel-plots-handle').attr('x', lx).attr('y', nameY).text('⠿')
+      const text = label.select('.parallel-plots-label-text').attr('x', lx + 16).attr('y', nameY)
+        .text(row.side ? fitText(row.dim.label, G.sideLabelW - 24 - row.labelIndent, '600 13px system-ui, sans-serif') : row.dim.label)
       const textWidth = text.node().getComputedTextLength() || row.dim.label.length * 8
-      const colorX = row.side ? G.marginX + 16 : G.marginX + 24 + textWidth
+      const colorX = row.side ? lx + 16 : lx + 24 + textWidth
       label.select('.parallel-plots-label-hit')
         .attr('x', 0).attr('y', row.side ? 0 : 0)
         .attr('width', row.side ? G.marginX + G.sideLabelW - 4 : colorX)
