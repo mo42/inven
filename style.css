@@ -65,7 +65,8 @@ h1 {
   box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.6), 0 4px 6px rgba(0, 0, 0, 0.1);
 }
 
-/* Square photo area (like most photos); other photos fill it, cropped */
+/* Square photo area (like most photos); other photos are shown whole, however
+   tall or wide, with the background around them */
 .card-media {
   position: relative;
   display: block;
@@ -97,7 +98,9 @@ h1 {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  /* Covers the placeholder icon behind the photo */
+  background: #f3f4f6;
 }
 
 /* The title link covers the whole card, so clicking anywhere opens the

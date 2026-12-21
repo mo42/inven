@@ -181,3 +181,7 @@ and this project adheres to the
 - `inven serve --dev` for working on inven: styles and scripts are read from
   the current directory on every request and nothing is cached by browsers
 - Every command has its own `--help` (e.g. `inven serve --help`)
+- Web app: the photos on the item cards are shown whole instead of cropped to
+  a square, also very tall or wide ones; the cards keep their size
+- Web app: parallel-plots updated (eec23a7): selecting *Other* opens its
+  categories in an indented band that takes over the colours
